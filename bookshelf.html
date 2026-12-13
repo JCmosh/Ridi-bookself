@@ -129,13 +129,18 @@
       <!-- 狀態一：完整展開模式 -->
       <div id="headerExpandedView" class="space-y-3.5">
         <div class="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-parchment-border">
-          <div class="flex items-baseline gap-3">
+          <div class="flex flex-wrap items-baseline gap-2.5 sm:gap-3">
             <span class="text-[11px] font-bold tracking-[0.22em] uppercase text-editorial-primary bg-parchment-card border border-editorial-primary/30 px-2.5 py-0.5 rounded">
               RIDIBOOKS CURATION
             </span>
             <h1 class="font-serif text-lg sm:text-2xl font-bold text-ink-900 tracking-tight">
               年末大促購書誌＆預算試算
             </h1>
+            <!-- 雲端同步狀態指示燈 -->
+            <span id="cloudSyncBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-parchment-card border border-parchment-border text-[11px] font-semibold text-ink-500" title="電腦與手機透過 Firebase 雲端即時同步">
+              <span id="cloudSyncDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+              <span id="cloudSyncText">連線雲端中...</span>
+            </span>
           </div>
 
           <!-- 右上角工具按鈕群 -->
@@ -436,7 +441,7 @@
 
   <!-- 頁尾 -->
   <footer class="max-w-5xl mx-auto px-4 sm:px-8 py-10 text-center text-xs text-ink-500 tracking-wide">
-    Ridibooks 年末大促購書誌 · 點擊頂部「收合試算」可縮成極簡頂欄 · 點擊「管理書單」可透過 JSON 檔一鍵匯入新書或備份完整書單
+    Ridibooks 年末大促購書誌 · 支援雲端即時跨裝置同步 · 點擊「管理書單」可透過 JSON 檔一鍵匯入新書或備份完整書單
   </footer>
 
   <!-- ================= 管理員密碼驗證視窗 (Admin Auth Modal) ================= -->
@@ -753,6 +758,80 @@
     </div>
   </div>
 
+  <!-- Firebase 雲端即時同步模組 -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBzengHw48kbuGOF6SXyXne17olb8t6f8s",
+      authDomain: "ridi-bookshelf.firebaseapp.com",
+      projectId: "ridi-bookshelf",
+      storageBucket: "ridi-bookshelf.firebasestorage.app",
+      messagingSenderId: "233624015651",
+      appId: "1:233624015651:web:84516753dc05a79a43b296",
+      measurementId: "G-DH803RB769"
+    };
+
+    try {
+      const app = initializeApp(firebaseConfig);
+      const db = getFirestore(app);
+      const docRef = doc(db, "ridibooks_curation", "shared_wishlist_v1");
+
+      let cloudSaveTimer = null;
+      let isApplyingCloudUpdate = false;
+      let hasInitialCloudSync = false;
+
+      window.__pushStateToCloud = function(stateSnapshot) {
+        if (isApplyingCloudUpdate) return;
+        if (window.__updateSyncBadge) window.__updateSyncBadge("syncing");
+        if (cloudSaveTimer) clearTimeout(cloudSaveTimer);
+
+        cloudSaveTimer = setTimeout(async () => {
+          try {
+            const cleanPayload = JSON.parse(JSON.stringify(stateSnapshot));
+            cleanPayload._updatedAt = Date.now();
+            await setDoc(docRef, cleanPayload);
+            if (window.__updateSyncBadge) window.__updateSyncBadge("synced");
+          } catch (err) {
+            console.error("寫入 Firebase 雲端失敗：", err);
+            if (window.__updateSyncBadge) window.__updateSyncBadge("offline");
+          }
+        }, 600);
+      };
+
+      onSnapshot(docRef, (snapshot) => {
+        if (snapshot.exists()) {
+          const cloudData = snapshot.data();
+          if (cloudData && typeof cloudData === "object") {
+            isApplyingCloudUpdate = true;
+            try {
+              if (window.__applyRemoteState) {
+                window.__applyRemoteState(cloudData);
+              }
+            } finally {
+              isApplyingCloudUpdate = false;
+            }
+          }
+          hasInitialCloudSync = true;
+          if (window.__updateSyncBadge) window.__updateSyncBadge("synced");
+        } else if (!hasInitialCloudSync) {
+          // 雲端尚無資料時，將本機現有紀錄自動初始化上傳至雲端
+          hasInitialCloudSync = true;
+          if (window.__getCurrentState) {
+            window.__pushStateToCloud(window.__getCurrentState());
+          }
+        }
+      }, (error) => {
+        console.error("Firebase 監聽失敗：", error);
+        if (window.__updateSyncBadge) window.__updateSyncBadge("offline");
+      });
+    } catch (initErr) {
+      console.error("Firebase 初始化錯誤：", initErr);
+      if (window.__updateSyncBadge) window.__updateSyncBadge("offline");
+    }
+  </script>
+
   <script>
     // ================= 1. 韓文 BL Hashtag 繁體中文翻譯字典與智能分類器 =================
     const TAG_TRANSLATION_MAP = {
@@ -954,7 +1033,6 @@
       "#얼빠공": "#顏控攻"
     };
 
-// 過濾 Ridibooks 平台自動生成的數據、規格與銷售篩選標籤（非作品內容屬性）
     const PLATFORM_NOISE_TAGS = new Set([
       "#단행본", "#연재", "#완결", "#무료", "#이벤트", "#할인", "#리디셀렉트", "#세트"
     ]);
@@ -963,13 +1041,11 @@
       const t = krTag.trim();
       if (!t || t === "#") return true;
       if (PLATFORM_NOISE_TAGS.has(t)) return true;
-      // 過濾：별점N개이상、리뷰N개이상、평점N점이상、N권이상、N원、N~N원、N만원초과、N%할인
       if (/^#(별점|리뷰|평점)\d+/.test(t)) return true;
       if (/^#\d+(권이상|원|만원|%|~\d+원)/.test(t)) return true;
       return false;
     }
 
-    // 合併本機儲存的 AI 動態翻譯標籤字典
     function getDynamicTagMap() {
       return { ...TAG_TRANSLATION_MAP, ...(appState.customTagMap || {}) };
     }
@@ -980,7 +1056,6 @@
       if (map[normalized]) {
         return map[normalized];
       }
-      // 處理結尾帶有 (?) 或括號補充的標籤（例如 #헤테로공(?) -> 先查 #헤테로공 再補上 (?)）
       const suffixMatch = normalized.match(/^(#[^()]+)(\([^)]+\))$/);
       if (suffixMatch && map[suffixMatch[1]]) {
         return `${map[suffixMatch[1]]}${suffixMatch[2]}`;
@@ -1006,13 +1081,11 @@
         const zh = translateTag(kr);
         const item = { kr, zh };
 
-        // 視角標籤歸入全書劇情標籤
         if (kr === "#공시점" || kr === "#수시점") {
           storyTags.push(item);
           return;
         }
 
-        // 支援結尾含 (?) 或括號補充的攻／受屬性判斷（如 #헤테로공(?)）
         if (/공(\(\?\))?$/.test(kr) || /攻(\(\?\))?$/.test(zh)) {
           gongTags.push(item);
         } else if (/수(\(\?\))?$/.test(kr) || /受(\(\?\))?$/.test(zh)) {
@@ -1024,7 +1097,6 @@
 
       (book.hashtags || []).forEach(addTag);
 
-      // 補抓散布在 BL 指南、攻受設定與簡介中的任何 #標籤（支援 ()、?、->、&、/ 等符號）
       const extraSources = [
         book.blGuide?.gong || "",
         book.blGuide?.shou || "",
@@ -1038,6 +1110,7 @@
 
       return { gongTags, shouTags, storyTags };
     }
+
     function cleanCharacterBio(bioText) {
       if (!bioText) return "";
       return bioText.replace(/（[^）]*#[^）]*）/g, "").replace(/\([^)]*#[^)]*\)/g, "").trim();
@@ -1298,7 +1371,7 @@
       }
     ];
 
-    // ================= 3. 狀態管理 =================
+    // ================= 3. 狀態管理（本機快取 + 雲端即時雙向同步） =================
     const STORAGE_KEY = "ridi_year_end_wishlist_v13_json_master";
     const DEFAULT_ADMIN_PWD = "1234";
 
@@ -1324,10 +1397,56 @@
         headerCompact: false,
         adminPassword: DEFAULT_ADMIN_PWD,
         geminiApiKey: "",
+        customTagMap: {},
         bookTitleOverrides: {},
         deletedDefaultIds: [],
         customBooks: [],
         books: booksState
+      };
+    }
+
+    function normalizeStateObject(raw) {
+      const def = createDefaultState();
+      if (!raw || typeof raw !== "object") return def;
+
+      const customBooks = Array.isArray(raw.customBooks) ? raw.customBooks : [];
+      const deletedDefaultIds = Array.isArray(raw.deletedDefaultIds) ? raw.deletedDefaultIds : [];
+      const allList = [...DEFAULT_BOOKS_DATA, ...customBooks];
+      const books = raw.books && typeof raw.books === "object" ? { ...raw.books } : {};
+
+      allList.forEach(b => {
+        if (!books[b.id]) {
+          const dp = b.defaultDiscountPercent || 0;
+          const op = b.defaultOriginalPrice || 0;
+          books[b.id] = {
+            selected: true,
+            originalPrice: op,
+            discountPercent: dp,
+            discountedPrice: Math.round((op * (100 - dp)) / 100),
+            note: "",
+            tagsExpanded: false,
+            gongTagsExpanded: false,
+            shouTagsExpanded: false
+          };
+        } else {
+          books[b.id].tagsExpanded = Boolean(books[b.id].tagsExpanded);
+          books[b.id].gongTagsExpanded = Boolean(books[b.id].gongTagsExpanded);
+          books[b.id].shouTagsExpanded = Boolean(books[b.id].shouTagsExpanded);
+        }
+      });
+
+      return {
+        exchangeRate: typeof raw.exchangeRate === "number" ? raw.exchangeRate : def.exchangeRate,
+        extraCoupon: typeof raw.extraCoupon === "number" ? raw.extraCoupon : 0,
+        viewMode: raw.viewMode === "grid" ? "grid" : "list",
+        headerCompact: Boolean(raw.headerCompact),
+        adminPassword: typeof raw.adminPassword === "string" && raw.adminPassword ? raw.adminPassword : DEFAULT_ADMIN_PWD,
+        geminiApiKey: typeof raw.geminiApiKey === "string" ? raw.geminiApiKey : "",
+        customTagMap: raw.customTagMap && typeof raw.customTagMap === "object" ? raw.customTagMap : {},
+        bookTitleOverrides: raw.bookTitleOverrides && typeof raw.bookTitleOverrides === "object" ? raw.bookTitleOverrides : {},
+        deletedDefaultIds: deletedDefaultIds,
+        customBooks: customBooks,
+        books: books
       };
     }
 
@@ -1352,46 +1471,13 @@
         const saved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("ridi_year_end_wishlist_v12_full_tags") || localStorage.getItem("ridi_year_end_wishlist_v11_gemini31_flashlite") || localStorage.getItem("ridi_year_end_wishlist_v10_gemini_edit_title") || localStorage.getItem("ridi_year_end_wishlist_v7_admin");
         if (saved) {
           const parsed = JSON.parse(saved);
-          const def = createDefaultState();
-          const customBooks = Array.isArray(parsed.customBooks) ? parsed.customBooks : [];
-          const deletedDefaultIds = Array.isArray(parsed.deletedDefaultIds) ? parsed.deletedDefaultIds : [];
-          const allList = [...DEFAULT_BOOKS_DATA, ...customBooks];
-
-          allList.forEach(b => {
-            if (!parsed.books || !parsed.books[b.id]) {
-              parsed.books = parsed.books || {};
-              const dp = b.defaultDiscountPercent || 0;
-              const op = b.defaultOriginalPrice || 0;
-              parsed.books[b.id] = {
-                selected: true,
-                originalPrice: op,
-                discountPercent: dp,
-                discountedPrice: Math.round((op * (100 - dp)) / 100),
-                note: "",
-                tagsExpanded: false,
-                gongTagsExpanded: false,
-                shouTagsExpanded: false
-              };
-            } else {
-              parsed.books[b.id].tagsExpanded = false;
-              parsed.books[b.id].gongTagsExpanded = false;
-              parsed.books[b.id].shouTagsExpanded = false;
-            }
+          const normalized = normalizeStateObject(parsed);
+          Object.values(normalized.books).forEach(b => {
+            b.tagsExpanded = false;
+            b.gongTagsExpanded = false;
+            b.shouTagsExpanded = false;
           });
-
-          return {
-            exchangeRate: typeof parsed.exchangeRate === "number" ? parsed.exchangeRate : def.exchangeRate,
-            extraCoupon: typeof parsed.extraCoupon === "number" ? parsed.extraCoupon : 0,
-            viewMode: parsed.viewMode === "grid" ? "grid" : "list",
-            headerCompact: Boolean(parsed.headerCompact),
-            adminPassword: typeof parsed.adminPassword === "string" && parsed.adminPassword ? parsed.adminPassword : DEFAULT_ADMIN_PWD,
-            geminiApiKey: typeof parsed.geminiApiKey === "string" ? parsed.geminiApiKey : "",
-            customTagMap: parsed.customTagMap && typeof parsed.customTagMap === "object" ? parsed.customTagMap : {},
-            bookTitleOverrides: parsed.bookTitleOverrides && typeof parsed.bookTitleOverrides === "object" ? parsed.bookTitleOverrides : {},
-            deletedDefaultIds: deletedDefaultIds,
-            customBooks: customBooks,
-            books: parsed.books
-          };
+          return normalized;
         }
       } catch (e) {
         console.warn("讀取儲存狀態失敗，使用預設值", e);
@@ -1399,13 +1485,86 @@
       return createDefaultState();
     }
 
-    function saveState() {
+    function saveLocalOnly() {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
       } catch (e) {
         console.warn("儲存狀態失敗", e);
       }
     }
+
+    function saveState() {
+      saveLocalOnly();
+      if (window.__pushStateToCloud) {
+        window.__pushStateToCloud(appState);
+      }
+    }
+
+    // 提供給 Firebase 雲端模組的雙向同步橋接函式
+    window.__getCurrentState = () => appState;
+
+    window.__updateSyncBadge = (status) => {
+      const dot = document.getElementById("cloudSyncDot");
+      const text = document.getElementById("cloudSyncText");
+      if (!dot || !text) return;
+
+      if (status === "synced") {
+        dot.className = "w-2 h-2 rounded-full bg-emerald-500";
+        text.textContent = "雲端已同步";
+      } else if (status === "syncing") {
+        dot.className = "w-2 h-2 rounded-full bg-amber-500 animate-pulse";
+        text.textContent = "同步中...";
+      } else {
+        dot.className = "w-2 h-2 rounded-full bg-rose-400";
+        text.textContent = "離線本機模式";
+      }
+    };
+
+    window.__applyRemoteState = (cloudData) => {
+      const prevExpandedMap = {};
+      Object.entries(appState.books || {}).forEach(([id, st]) => {
+        prevExpandedMap[id] = {
+          tagsExpanded: Boolean(st.tagsExpanded),
+          gongTagsExpanded: Boolean(st.gongTagsExpanded),
+          shouTagsExpanded: Boolean(st.shouTagsExpanded)
+        };
+      });
+
+      const merged = normalizeStateObject(cloudData);
+      Object.entries(prevExpandedMap).forEach(([id, exp]) => {
+        if (merged.books[id]) {
+          merged.books[id].tagsExpanded = exp.tagsExpanded;
+          merged.books[id].gongTagsExpanded = exp.gongTagsExpanded;
+          merged.books[id].shouTagsExpanded = exp.shouTagsExpanded;
+        }
+      });
+
+      appState = merged;
+      saveLocalOnly();
+
+      const rateInput = document.getElementById("exchangeRateInput");
+      const couponInput = document.getElementById("extraCouponInput");
+      if (rateInput && document.activeElement !== rateInput) {
+        rateInput.value = appState.exchangeRate;
+      }
+      if (couponInput && document.activeElement !== couponInput) {
+        couponInput.value = appState.extraCoupon > 0 ? appState.extraCoupon : "";
+      }
+
+      applyHeaderCompactState();
+      populateQuickJumpSelect();
+      updateViewToggleButtons();
+      updateDashboardTotals();
+
+      const activeTag = document.activeElement;
+      const isTypingNote = activeTag && activeTag.tagName === "INPUT" && activeTag.dataset && activeTag.dataset.noteBookId;
+      if (!isTypingNote) {
+        renderBooks();
+      }
+      if (activeDrawerBookId) {
+        renderDrawerContent();
+      }
+    };
 
     // ================= 4. 頂部試算欄縮放功能（右下角極簡箭頭切換） =================
     function toggleHeaderCompact(forceState) {
@@ -2020,6 +2179,7 @@
                         <span class="text-[11px] font-semibold text-ink-400 shrink-0">筆記</span>
                         <input
                           type="text"
+                          data-note-book-id="${book.id}"
                           value="${(st.note || "").replace(/"/g, "&quot;")}"
                           oninput="updateBookNote('${book.id}', this.value)"
                           placeholder="寫下購書備忘（如：已有第1卷、必收首選）..."
@@ -2197,7 +2357,7 @@
     function closeBookDrawer() {
       if (activeDrawerBookId) {
         resetCharacterTagsCollapse(activeDrawerBookId);
-        saveState();
+        saveLocalOnly();
       }
 
       const overlay = document.getElementById("bookDrawerOverlay");
@@ -2241,7 +2401,7 @@
       } else if (role === "shou") {
         st.shouTagsExpanded = !st.shouTagsExpanded;
       }
-      saveState();
+      saveLocalOnly();
       renderDrawerContent();
     }
 
@@ -2484,7 +2644,6 @@
     }
 
     function syncApiKeyUI() {
-      // 保留相容空函式，避免舊呼叫報錯
     }
 
     function openAddBookModal() {
@@ -2640,7 +2799,6 @@
         rating = rawObj.rating.trim();
       }
 
-      // 儲存 AI 提供的繁中標籤翻譯對照表
       if (rawObj.tagTranslations && typeof rawObj.tagTranslations === "object") {
         appState.customTagMap = appState.customTagMap || {};
         Object.entries(rawObj.tagTranslations).forEach(([k, v]) => {
@@ -2674,8 +2832,8 @@
       }
 
       const isNumericId = /^\d+$/.test(bookId);
-      const url = rawUrl || (isNumericId ? `https://ridibooks.com/books/${bookId}` : "#");
-      const coverUrl = (rawObj.coverUrl || "").trim() || (isNumericId ? `https://img.ridicdn.net/cover/${bookId}/xxlarge` : "");
+      const url = rawUrl || (isNumericId ? `[https://ridibooks.com/books/$](https://ridibooks.com/books/$){bookId}` : "#");
+      const coverUrl = (rawObj.coverUrl || "").trim() || (isNumericId ? `[https://img.ridicdn.net/cover/$](https://img.ridicdn.net/cover/$){bookId}/xxlarge` : "");
 
       return {
         id: bookId,
@@ -2719,7 +2877,6 @@
         return;
       }
 
-      // 情況一：還原完整書單備份
       if (parsed && parsed.backupType === "ridibooks_full_wishlist" && Array.isArray(parsed.customBooks)) {
         appState.customBooks = parsed.customBooks;
         appState.deletedDefaultIds = Array.isArray(parsed.deletedDefaultIds) ? parsed.deletedDefaultIds : [];
@@ -2742,7 +2899,6 @@
         return;
       }
 
-      // 情況二：匯入單本或多本書籍 JSON（若書號已存在則更新覆蓋）
       const rawList = Array.isArray(parsed) ? parsed : [parsed];
       let addedCount = 0;
       let updatedCount = 0;
@@ -2848,7 +3004,7 @@
           appState.books[b.id].tagsExpanded = (b.id === bookId) ? willExpand : false;
         }
       });
-      saveState();
+      saveLocalOnly();
       renderBooks();
     }
 
