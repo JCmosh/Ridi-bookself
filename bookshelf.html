@@ -1,0 +1,3095 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ridibooks 年末大促購書誌＆預算試算器</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入現代雜誌文藝字型組合：Noto Serif TC（襯線標題）+ Noto Sans TC & Noto Sans KR + Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600;700;900&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['"Noto Serif TC"', 'Georgia', 'serif'],
+            sans: ['"Plus Jakarta Sans"', '"Noto Sans TC"', '"Noto Sans KR"', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            parchment: {
+              bg: '#EFECE6',       /* 頁面主底色：燕麥暖灰紙 */
+              header: '#E7E2D8',   /* 頂部儀表板底色 */
+              card: '#F9F7F2',     /* 卡片主面：柔和象牙紙 */
+              sub: '#F1EDE4',      /* 卡片內嵌區塊：暖沙色 */
+              border: '#DDD6C8',   /* 邊框：淺駝色 */
+              borderDark: '#C8BFA8',
+            },
+            ink: {
+              900: '#1F1C18',
+              700: '#464038',
+              500: '#756D62',
+              400: '#9E9589',
+            },
+            editorial: {
+              primary: '#1B4965',     /* 普魯士深藍 */
+              primaryHover: '#13354A',
+              accent: '#A65E2E',      /* 焦糖琥珀 */
+              sage: '#2A6049',        /* 森林鼠尾草綠 */
+              rose: '#963A46',        /* 復古酒紅 */
+            }
+          },
+          boxShadow: {
+            'editorial': '0 4px 20px -2px rgba(31, 28, 24, 0.06), 0 1px 3px -1px rgba(31, 28, 24, 0.04)',
+            'editorial-hover': '0 14px 32px -4px rgba(31, 28, 24, 0.11), 0 4px 12px -2px rgba(31, 28, 24, 0.05)',
+            'cover': '0 6px 16px -2px rgba(31, 28, 24, 0.18), 0 2px 4px -1px rgba(31, 28, 24, 0.1)',
+            'drawer': '-12px 0 40px -8px rgba(31, 28, 24, 0.2)',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    html {
+      scroll-behavior: smooth;
+    }
+    body {
+      background-color: #EFECE6;
+      color: #1F1C18;
+      font-feature-settings: "kern" 1, "liga" 1;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #C8BFA8;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #9E9589;
+    }
+    .drawer-backdrop {
+      transition: opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .drawer-panel {
+      transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .book-cover-frame {
+      position: relative;
+      overflow: hidden;
+    }
+    .book-cover-frame::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0) 8%, rgba(0,0,0,0.08) 12%, rgba(0,0,0,0) 18%);
+      pointer-events: none;
+    }
+    @keyframes targetPulseHighlight {
+      0% {
+        box-shadow: 0 0 0 0 rgba(27, 73, 101, 0.55);
+        border-color: #1B4965;
+      }
+      45% {
+        box-shadow: 0 0 0 8px rgba(27, 73, 101, 0.14);
+        border-color: #1B4965;
+      }
+      100% {
+        box-shadow: 0 4px 20px -2px rgba(31, 28, 24, 0.06);
+      }
+    }
+    .jump-highlight {
+      animation: targetPulseHighlight 1.8s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-amber-200/70 selection:text-ink-900">
+
+  <!-- 頂部通知提示框 (Toast) -->
+  <div id="toast" class="fixed bottom-6 left-6 z-[70] hidden transform transition-all duration-300 translate-y-2 opacity-0">
+    <div class="bg-ink-900 text-parchment-card px-4 py-3 rounded-full shadow-xl flex items-center gap-2.5 text-xs sm:text-sm font-medium tracking-wide border border-ink-700">
+      <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+      <span id="toastMessage">已儲存設定</span>
+    </div>
+  </div>
+
+  <!-- ================= 頂部雜誌風導覽與可縮放預算儀表板 ================= -->
+  <header id="topHeader" class="sticky top-0 z-30 bg-parchment-header/95 backdrop-blur-md border-b border-parchment-border shadow-2xs transition-all duration-200">
+    <div id="headerInnerWrap" class="max-w-5xl mx-auto px-4 sm:px-8 py-4 transition-all duration-200">
+
+      <!-- 狀態一：完整展開模式 -->
+      <div id="headerExpandedView" class="space-y-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-parchment-border">
+          <div class="flex items-baseline gap-3">
+            <span class="text-[11px] font-bold tracking-[0.22em] uppercase text-editorial-primary bg-parchment-card border border-editorial-primary/30 px-2.5 py-0.5 rounded">
+              RIDIBOOKS CURATION
+            </span>
+            <h1 class="font-serif text-lg sm:text-2xl font-bold text-ink-900 tracking-tight">
+              年末大促購書誌＆預算試算
+            </h1>
+          </div>
+
+          <!-- 右上角工具按鈕群 -->
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- 管理員編輯權限按鈕 -->
+            <button
+              id="adminLockBtn"
+              onclick="toggleAdminMode()"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-parchment-card hover:bg-parchment-sub text-ink-700 border border-parchment-border text-xs font-semibold transition"
+              title="解鎖管理員權限以新增或刪除書單書籍"
+            >
+              <svg id="adminLockIcon" class="w-3.5 h-3.5 text-ink-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>
+              </svg>
+              <span id="adminLockText">管理書單</span>
+            </button>
+
+            <!-- 匯入新書按鈕（僅在管理員解鎖後顯示） -->
+            <button
+              id="addBookTriggerBtn"
+              onclick="openAddBookModal()"
+              class="hidden inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-editorial-primary hover:bg-editorial-primaryHover text-parchment-card text-xs font-semibold transition shadow-2xs"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 4v16m8-8H4"></path>
+              </svg>
+              <span>匯入新書</span>
+            </button>
+
+            <!-- 匯率設定 -->
+            <div class="flex items-center bg-parchment-card px-2.5 py-1.5 rounded-full border border-parchment-border text-xs">
+              <label for="exchangeRateInput" class="text-ink-500 font-medium mr-1.5 whitespace-nowrap">1 ₩ ≈ NT$</label>
+              <input
+                id="exchangeRateInput"
+                type="number"
+                step="0.0001"
+                min="0.001"
+                class="w-16 bg-parchment-sub text-ink-900 font-semibold px-2 py-0.5 rounded-full border border-parchment-border focus:outline-none focus:border-editorial-primary tabular-nums text-right"
+              />
+            </div>
+
+            <!-- 匯出書單備份 (.json) -->
+            <button
+              onclick="exportFullBackupJson()"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-parchment-card hover:bg-parchment-sub text-ink-700 border border-parchment-border text-xs font-semibold transition"
+              title="下載整份書單與筆記的 JSON 備份檔"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+              </svg>
+              <span>備份 JSON</span>
+            </button>
+
+            <!-- 匯出清單 -->
+            <button
+              onclick="copySummaryToClipboard()"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-ink-900 hover:bg-ink-700 text-parchment-card text-xs font-medium transition"
+              title="複製目前勾選的書籍與試算金額"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path>
+              </svg>
+              <span>匯出清單</span>
+            </button>
+
+            <!-- 重設按鈕 -->
+            <button
+              onclick="resetAllSettings()"
+              class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-parchment-card hover:bg-rose-100/70 text-ink-500 hover:text-editorial-rose border border-parchment-border text-xs font-medium transition"
+              title="還原所有原價、折扣與預設書單"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+              </svg>
+              <span class="hidden sm:inline">重設</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 管理員解鎖狀態提示條 -->
+        <div id="adminBanner" class="hidden px-3.5 py-2 rounded-xl bg-amber-100/85 border border-amber-300/80 flex items-center justify-between text-xs text-amber-950">
+          <div class="flex items-center gap-2 font-medium">
+            <span class="w-2 h-2 rounded-full bg-amber-600 animate-pulse"></span>
+            <span>管理員編輯模式已解鎖：可「匯入 JSON 新書」（貼上 JSON 或拖曳 .json 檔）、點擊「編輯書名」修改書名，或刪除書籍。</span>
+          </div>
+          <button onclick="lockAdminMode()" class="font-bold underline hover:text-editorial-rose shrink-0 ml-3">
+            鎖定編輯
+          </button>
+        </div>
+
+        <!-- 四大核心金額指標 -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="bg-parchment-card rounded-2xl px-3.5 py-2.5 border border-parchment-border flex flex-col justify-between">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-semibold tracking-wider text-ink-500">選購清單</span>
+              <button onclick="toggleSelectAll()" id="selectAllBtn" class="text-[11px] font-semibold text-editorial-primary hover:underline">
+                全不選
+              </button>
+            </div>
+            <div class="mt-1 flex items-baseline gap-2">
+              <span id="statSelectedBooks" class="font-serif text-lg sm:text-xl font-bold text-ink-900 tabular-nums">7 / 7 部</span>
+              <span id="statSelectedVolumes" class="text-xs text-ink-500 tabular-nums">(共 45 冊)</span>
+            </div>
+          </div>
+
+          <div class="bg-parchment-card rounded-2xl px-3.5 py-2.5 border border-parchment-border flex flex-col justify-between">
+            <span class="text-[11px] font-semibold tracking-wider text-ink-500">勾選原價總計</span>
+            <div class="mt-1 flex items-baseline justify-between gap-1">
+              <span id="statOriginalKrw" class="font-serif text-base sm:text-lg font-bold text-ink-700 tabular-nums">144,500 ₩</span>
+              <span id="statOriginalTwd" class="text-xs text-ink-500 tabular-nums">約 NT$ 3,396</span>
+            </div>
+          </div>
+
+          <div class="bg-[#E5EEF5] rounded-2xl px-3.5 py-2.5 border border-[#B9CEDE] flex flex-col justify-between">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold tracking-wider text-editorial-primary">折後預估實付</span>
+              <span id="statEffectiveDiscount" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-editorial-primary text-parchment-card tabular-nums">
+                省 1.8%
+              </span>
+            </div>
+            <div class="mt-1 flex items-baseline justify-between gap-1">
+              <span id="statFinalKrw" class="font-serif text-lg sm:text-xl font-bold text-editorial-primary tabular-nums">141,930 ₩</span>
+              <span id="statFinalTwd" class="text-xs font-semibold text-editorial-primary/85 tabular-nums">約 NT$ 3,335</span>
+            </div>
+          </div>
+
+          <div class="bg-[#E6EFEA] rounded-2xl px-3.5 py-2.5 border border-[#BAD1C5] flex flex-col justify-between">
+            <span class="text-[11px] font-bold tracking-wider text-editorial-sage">總計省下金額</span>
+            <div class="mt-1 flex items-baseline justify-between gap-1">
+              <span id="statSavedKrw" class="font-serif text-base sm:text-lg font-bold text-editorial-sage tabular-nums">- 2,570 ₩</span>
+              <span id="statSavedTwd" class="text-xs font-medium text-editorial-sage/85 tabular-nums">約省 NT$ 60</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 狀態二：極簡薄層模式 -->
+      <div id="headerCompactView" class="hidden flex items-center justify-between gap-3 py-0.5 pr-8 text-xs">
+        <div class="flex items-center gap-2.5 sm:gap-4 min-w-0 overflow-x-auto whitespace-nowrap">
+          <span class="font-serif font-bold text-ink-900 text-sm">RIDI 購書誌</span>
+          <span class="text-parchment-borderDark">|</span>
+          <span class="text-ink-600 font-medium tabular-nums">已選 <strong id="compactSelectedBooks" class="text-ink-900">7/7 部</strong></span>
+          <span class="text-parchment-borderDark">|</span>
+          <span class="text-editorial-primary font-bold tabular-nums">
+            實付 <strong id="compactFinalKrw" class="font-serif text-sm">141,930 ₩</strong>
+            <span id="compactFinalTwd" class="font-normal text-editorial-primary/80 ml-1">(NT$ 3,335)</span>
+          </span>
+          <span class="hidden sm:inline text-editorial-sage font-semibold tabular-nums">
+            · 省 <span id="compactSavedKrw">2,570 ₩</span>
+          </span>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- 頂部區塊右下角：極簡收合／展開小箭頭書籤按鈕 -->
+    <button
+      id="headerToggleArrowBtn"
+      onclick="toggleHeaderCompact()"
+      class="absolute right-4 sm:right-8 bottom-0 translate-y-1/2 z-40 w-7 h-7 rounded-full bg-parchment-card hover:bg-editorial-primary text-ink-700 hover:text-parchment-card border border-parchment-borderDark shadow-sm flex items-center justify-center transition-all duration-200"
+      title="收合頂部試算欄"
+      aria-label="切換頂部試算欄展開與收合"
+    >
+      <svg id="headerToggleArrowIcon" class="w-3.5 h-3.5 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M5 15l7-7 7 7"></path>
+      </svg>
+    </button>
+  </header>
+
+  <!-- 主內容區塊 -->
+  <main class="max-w-5xl mx-auto px-4 sm:px-8 py-6 space-y-6">
+
+    <!-- 全局批次調價、書目下拉選單與排版切換工具列 -->
+    <section class="bg-parchment-card rounded-2xl border border-parchment-border p-4 sm:p-5 shadow-editorial space-y-4">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <!-- 快速全局折扣套用 -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-xs font-semibold text-ink-700 mr-1.5">
+            全站折扣試算：
+          </span>
+          <button onclick="applyGlobalDiscount(10)" class="px-3 py-1 rounded-full text-xs font-medium bg-parchment-sub hover:bg-ink-900 text-ink-700 hover:text-parchment-card border border-parchment-border/70 transition">10% OFF</button>
+          <button onclick="applyGlobalDiscount(20)" class="px-3 py-1 rounded-full text-xs font-medium bg-parchment-sub hover:bg-ink-900 text-ink-700 hover:text-parchment-card border border-parchment-border/70 transition">20% OFF</button>
+          <button onclick="applyGlobalDiscount(30)" class="px-3 py-1 rounded-full text-xs font-medium bg-parchment-sub hover:bg-ink-900 text-ink-700 hover:text-parchment-card border border-parchment-border/70 transition">30% OFF</button>
+          <button onclick="applyGlobalDiscount(40)" class="px-3 py-1 rounded-full text-xs font-medium bg-parchment-sub hover:bg-ink-900 text-ink-700 hover:text-parchment-card border border-parchment-border/70 transition">40% OFF</button>
+          <button onclick="applyGlobalDiscount(50)" class="px-3 py-1 rounded-full text-xs font-medium bg-parchment-sub hover:bg-ink-900 text-ink-700 hover:text-parchment-card border border-parchment-border/70 transition">50% OFF</button>
+          <button onclick="applyGlobalDiscount(0)" class="px-2.5 py-1 rounded-full text-xs font-medium bg-parchment-card hover:bg-parchment-sub text-ink-500 border border-parchment-border transition">歸零</button>
+        </div>
+
+        <!-- 額外折價券/點數折抵 -->
+        <div class="flex items-center gap-2 bg-[#F3E8D2] px-3.5 py-1.5 rounded-full border border-[#DEC9A2]">
+          <label for="extraCouponInput" class="text-xs font-semibold text-[#6E4917] whitespace-nowrap">
+            折價券 / Cash 折抵：
+          </label>
+          <div class="relative flex items-center">
+            <input
+              id="extraCouponInput"
+              type="number"
+              min="0"
+              step="100"
+              placeholder="0"
+              class="w-24 bg-parchment-card text-ink-900 font-bold text-xs px-2.5 py-1 rounded-full border border-[#D4BA8A] focus:outline-none focus:border-editorial-accent tabular-nums text-right pr-6"
+            />
+            <span class="absolute right-2.5 text-xs text-ink-400 font-medium">₩</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 第二排：簡潔「書目」下拉選單 + 搜尋欄 + 排版模式切換 -->
+      <div class="flex flex-col lg:flex-row items-stretch lg:items-center gap-2.5 pt-1">
+        <!-- 書目跳轉下拉選單 -->
+        <div class="relative lg:w-56 shrink-0">
+          <select
+            id="quickJumpSelect"
+            onchange="jumpToBookCard(this.value)"
+            class="w-full appearance-none pl-3.5 pr-8 py-2.5 text-xs sm:text-sm font-semibold bg-[#E5EEF5] hover:bg-[#DAE7F2] text-editorial-primary border border-[#B9CEDE] rounded-xl focus:outline-none focus:border-editorial-primary transition cursor-pointer truncate"
+          >
+            <option value="">書目</option>
+          </select>
+          <div class="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-editorial-primary">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+            </svg>
+          </div>
+        </div>
+
+        <!-- 搜尋欄 -->
+        <div class="relative flex-1">
+          <svg class="w-4 h-4 text-ink-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+          </svg>
+          <input
+            id="searchInput"
+            type="text"
+            placeholder="搜尋書名、作者、攻受屬性或標籤（例如：#救贖、#年下攻、#嚮導宇宙）..."
+            class="w-full pl-10 pr-9 py-2.5 text-xs sm:text-sm bg-parchment-sub border border-parchment-border rounded-xl focus:bg-parchment-card focus:outline-none focus:border-editorial-primary transition placeholder:text-ink-400"
+          />
+          <button
+            id="clearSearchBtn"
+            onclick="clearSearch()"
+            class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-ink-400 hover:text-ink-700 p-1 text-xs"
+            title="清除搜尋"
+          >
+            ✕
+          </button>
+        </div>
+
+        <!-- 排版檢視切換：條列式 vs 書庫封面牆 -->
+        <div class="inline-flex items-center bg-parchment-sub p-1 rounded-xl border border-parchment-border shrink-0 self-start lg:self-auto" role="group" aria-label="排版模式切換">
+          <button
+            type="button"
+            id="viewBtn_list"
+            onclick="setViewMode('list')"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition bg-parchment-card text-ink-900 shadow-2xs"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+            </svg>
+            <span>條列式</span>
+          </button>
+          <button
+            type="button"
+            id="viewBtn_grid"
+            onclick="setViewMode('grid')"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition text-ink-500 hover:text-ink-900"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path>
+            </svg>
+            <span>書庫封面牆</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 目前篩選狀態提示 -->
+      <div id="filterStatusBar" class="hidden flex items-center justify-between bg-[#E5EEF5] text-editorial-primary px-4 py-2 rounded-xl text-xs font-medium border border-[#B9CEDE]">
+        <span id="filterStatusText"></span>
+        <button onclick="clearSearch()" class="underline font-bold hover:text-ink-900">顯示全部作品</button>
+      </div>
+    </section>
+
+    <!-- 書籍列表 / 書庫封面牆容器 -->
+    <section id="booksContainer"></section>
+
+  </main>
+
+  <!-- 右下角懸浮「回到頂部」快捷按鈕 -->
+  <button
+    id="backToTopBtn"
+    onclick="scrollToTopSmooth()"
+    class="fixed bottom-6 right-6 z-20 hidden items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-parchment-card/95 hover:bg-ink-900 text-ink-900 hover:text-parchment-card border border-parchment-borderDark shadow-lg text-xs font-bold transition backdrop-blur-xs"
+    title="回到頂部導覽與預算總覽"
+  >
+    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M5 15l7-7 7 7"></path>
+    </svg>
+    <span>頂部</span>
+  </button>
+
+  <!-- 頁尾 -->
+  <footer class="max-w-5xl mx-auto px-4 sm:px-8 py-10 text-center text-xs text-ink-500 tracking-wide">
+    Ridibooks 年末大促購書誌 · 點擊頂部「收合試算」可縮成極簡頂欄 · 點擊「管理書單」可透過 JSON 檔一鍵匯入新書或備份完整書單
+  </footer>
+
+  <!-- ================= 管理員密碼驗證視窗 (Admin Auth Modal) ================= -->
+  <div id="adminAuthModal" class="fixed inset-0 z-[60] hidden flex items-center justify-center p-4">
+    <div onclick="closeAdminAuthModal()" class="fixed inset-0 bg-ink-900/50 backdrop-blur-[2px]"></div>
+    <div class="relative z-10 w-full max-w-sm bg-parchment-card rounded-2xl border border-parchment-border shadow-2xl overflow-hidden">
+      <div class="bg-parchment-header px-5 py-4 border-b border-parchment-border flex items-center justify-between">
+        <div>
+          <span class="text-[10px] font-bold tracking-widest uppercase text-editorial-primary">ADMIN ACCESS</span>
+          <h3 id="adminModalTitle" class="font-serif text-base font-bold text-ink-900">管理員權限驗證</h3>
+        </div>
+        <button onclick="closeAdminAuthModal()" class="w-7 h-7 rounded-full bg-parchment-card hover:bg-ink-900 text-ink-700 hover:text-parchment-card flex items-center justify-center transition text-xs">✕</button>
+      </div>
+
+      <form onsubmit="submitAdminPassword(event)" class="p-5 space-y-4">
+        <p id="adminModalDesc" class="text-xs text-ink-600 leading-relaxed">
+          為防止誤刪或誤改書單，請輸入管理員密碼以解鎖「匯入新書」與「刪除書籍」權限。
+        </p>
+
+        <div>
+          <label for="adminPasswordInput" class="block text-xs font-semibold text-ink-700 mb-1.5" id="adminPwdLabel">管理員密碼</label>
+          <input
+            id="adminPasswordInput"
+            type="password"
+            autocomplete="off"
+            placeholder="請輸入密碼（預設密碼：1234）"
+            class="w-full bg-parchment-sub px-3.5 py-2.5 rounded-xl border border-parchment-border text-sm focus:bg-parchment-card focus:outline-none focus:border-editorial-primary"
+          />
+          <p id="adminPwdError" class="hidden mt-1.5 text-xs text-editorial-rose font-semibold">密碼錯誤，請重新輸入。</p>
+        </div>
+
+        <div class="flex items-center justify-between pt-1">
+          <button
+            type="button"
+            id="switchChangePwdBtn"
+            onclick="toggleChangePasswordMode()"
+            class="text-[11px] text-ink-500 hover:text-editorial-primary underline"
+          >
+            修改管理員密碼
+          </button>
+
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="closeAdminAuthModal()" class="px-3.5 py-2 rounded-full bg-parchment-sub text-xs font-semibold text-ink-700 hover:bg-parchment-border/60 transition">
+              取消
+            </button>
+            <button type="submit" id="adminPwdSubmitBtn" class="px-4 py-2 rounded-full bg-editorial-primary hover:bg-editorial-primaryHover text-parchment-card text-xs font-bold transition">
+              確認解鎖
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= 刪除書籍二次防誤觸確認彈窗 ================= -->
+  <div id="deleteConfirmModal" class="fixed inset-0 z-[60] hidden flex items-center justify-center p-4">
+    <div onclick="closeDeleteConfirmModal()" class="fixed inset-0 bg-ink-900/50 backdrop-blur-[2px]"></div>
+    <div class="relative z-10 w-full max-w-md bg-parchment-card rounded-2xl border border-parchment-border shadow-2xl overflow-hidden">
+      <div class="bg-rose-50/90 px-5 py-4 border-b border-rose-200/80 flex items-center justify-between">
+        <div>
+          <span class="text-[10px] font-bold tracking-widest uppercase text-editorial-rose">CONFIRM REMOVAL</span>
+          <h3 class="font-serif text-base font-bold text-ink-900">確認從書單中刪除此書？</h3>
+        </div>
+        <button onclick="closeDeleteConfirmModal()" class="w-7 h-7 rounded-full bg-white hover:bg-ink-900 text-ink-700 hover:text-white flex items-center justify-center transition text-xs">✕</button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <p class="text-xs sm:text-sm text-ink-700 leading-relaxed">
+          您即將把 <strong id="deleteTargetBookTitle" class="font-serif text-ink-900">《書名》</strong> 從購書清單中移除。
+        </p>
+        <p class="text-xs text-ink-500 bg-parchment-sub p-3 rounded-xl border border-parchment-border">
+          移除後該書將不再計入預算總額；若日後想恢復預設書單，仍可透過頂部「重設」按鈕還原初始 7 部作品。
+        </p>
+
+        <div class="flex items-center justify-end gap-2.5 pt-1">
+          <button onclick="closeDeleteConfirmModal()" class="px-4 py-2 rounded-full bg-parchment-sub border border-parchment-border text-xs font-semibold text-ink-700 hover:bg-parchment-border/60 transition">
+            保留書籍
+          </button>
+          <button onclick="executeConfirmedBookDelete()" class="px-4 py-2 rounded-full bg-editorial-rose hover:bg-[#7D2E39] text-parchment-card text-xs font-bold transition shadow-sm">
+            確認刪除書籍
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 編輯書名彈窗 ================= -->
+  <div id="editTitleModal" class="fixed inset-0 z-[60] hidden flex items-center justify-center p-4">
+    <div onclick="closeEditTitleModal()" class="fixed inset-0 bg-ink-900/50 backdrop-blur-[2px]"></div>
+    <div class="relative z-10 w-full max-w-md bg-parchment-card rounded-2xl border border-parchment-border shadow-2xl overflow-hidden">
+      <div class="bg-parchment-header px-5 py-4 border-b border-parchment-border flex items-center justify-between">
+        <div>
+          <span class="text-[10px] font-bold tracking-widest uppercase text-editorial-primary">EDIT BOOK TITLE</span>
+          <h3 class="font-serif text-base font-bold text-ink-900">編輯書籍名稱</h3>
+        </div>
+        <button onclick="closeEditTitleModal()" class="w-7 h-7 rounded-full bg-parchment-card hover:bg-ink-900 text-ink-700 hover:text-parchment-card flex items-center justify-center transition text-xs">✕</button>
+      </div>
+      <form onsubmit="saveEditedBookTitle(event)" class="p-5 space-y-4">
+        <div>
+          <label for="editZhTitleInput" class="block text-xs font-semibold text-ink-700 mb-1.5">主要顯示書名（中文／英文譯名）</label>
+          <input id="editZhTitleInput" type="text" required placeholder="輸入主要顯示的書名..." class="w-full bg-parchment-sub px-3.5 py-2.5 rounded-xl border border-parchment-border text-sm font-semibold text-ink-900 focus:bg-parchment-card focus:outline-none focus:border-editorial-primary" />
+        </div>
+        <div>
+          <label for="editKrTitleInput" class="block text-xs font-semibold text-ink-700 mb-1.5">原名副標（韓文原名）</label>
+          <input id="editKrTitleInput" type="text" placeholder="輸入韓文原名副標..." class="w-full bg-parchment-sub px-3.5 py-2.5 rounded-xl border border-parchment-border text-xs sm:text-sm text-ink-700 focus:bg-parchment-card focus:outline-none focus:border-editorial-primary" />
+        </div>
+        <div class="flex items-center justify-end gap-2.5 pt-1">
+          <button type="button" onclick="closeEditTitleModal()" class="px-4 py-2 rounded-full bg-parchment-sub border border-parchment-border text-xs font-semibold text-ink-700 hover:bg-parchment-border/60 transition">取消</button>
+          <button type="submit" class="px-5 py-2 rounded-full bg-editorial-primary hover:bg-editorial-primaryHover text-parchment-card text-xs font-bold transition shadow-sm">儲存書名</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= 右側滑出式閱讀抽屜 (Slide-over Drawer) ================= -->
+  <div id="bookDrawerOverlay" class="fixed inset-0 z-50 hidden">
+    <div
+      id="drawerBackdrop"
+      onclick="closeBookDrawer()"
+      class="drawer-backdrop fixed inset-0 bg-ink-900/45 backdrop-blur-[2px] opacity-0"
+    ></div>
+
+    <aside
+      id="drawerPanel"
+      class="drawer-panel fixed inset-y-0 right-0 w-full max-w-2xl bg-parchment-bg shadow-drawer flex flex-col transform translate-x-full border-l border-parchment-border"
+      aria-modal="true"
+      role="dialog"
+    >
+      <div class="bg-parchment-card px-5 sm:px-7 py-4 border-b border-parchment-border flex items-start justify-between gap-4 shrink-0">
+        <div class="flex items-center gap-3.5 min-w-0">
+          <img
+            id="drawerCoverImg"
+            src=""
+            alt="書籍封面"
+            class="w-12 h-16 sm:w-14 sm:h-20 object-cover rounded-lg shadow-cover border border-parchment-border shrink-0 bg-parchment-sub"
+          />
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 text-xs text-ink-500 mb-1">
+              <span id="drawerIndexBadge" class="font-bold text-editorial-primary tracking-wider">NO. 01</span>
+              <span>·</span>
+              <span id="drawerAuthorPub" class="truncate">作者 · 出版社</span>
+            </div>
+            <h2 id="drawerZhTitle" class="font-serif text-lg sm:text-xl font-bold text-ink-900 leading-snug">
+              書名
+            </h2>
+            <p id="drawerKrTitle" class="text-xs text-ink-500 mt-0.5 truncate">
+              韓文原名
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <a
+            id="drawerRidiLink"
+            href="#"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="hidden sm:inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-parchment-sub hover:bg-editorial-primary text-ink-700 hover:text-parchment-card border border-parchment-border text-xs font-semibold transition"
+          >
+            <span>Ridibooks 原頁</span>
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path>
+            </svg>
+          </a>
+          <button
+            onclick="closeBookDrawer()"
+            class="w-8 h-8 rounded-full bg-parchment-sub hover:bg-ink-900 text-ink-700 hover:text-parchment-card border border-parchment-border flex items-center justify-center transition"
+            title="關閉閱讀抽屜 (ESC)"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 抽屜分頁標籤列 -->
+      <div class="bg-parchment-card px-5 sm:px-7 border-b border-parchment-border flex items-center gap-6 shrink-0">
+        <button
+          id="tabBtn_guide"
+          onclick="switchDrawerTab('guide')"
+          class="py-3 text-xs sm:text-sm font-bold border-b-2 border-editorial-primary text-editorial-primary transition"
+        >
+          BL 指南與攻受人物設定
+        </button>
+        <button
+          id="tabBtn_synopsis"
+          onclick="switchDrawerTab('synopsis')"
+          class="py-3 text-xs sm:text-sm font-medium border-b-2 border-transparent text-ink-500 hover:text-ink-900 transition"
+        >
+          作品簡介與正文節錄
+        </button>
+        <button
+          id="tabBtn_tags"
+          onclick="switchDrawerTab('tags')"
+          class="py-3 text-xs sm:text-sm font-medium border-b-2 border-transparent text-ink-500 hover:text-ink-900 transition"
+        >
+          全標籤分類總覽 (<span id="drawerTagCount">0</span>)
+        </button>
+      </div>
+
+      <!-- 抽屜可捲動內容區 -->
+      <div id="drawerBody" class="flex-1 overflow-y-auto px-5 sm:px-7 py-6 space-y-5"></div>
+
+      <!-- 抽屜底部快速切換上下部作品 -->
+      <div class="bg-parchment-card px-5 sm:px-7 py-3 border-t border-parchment-border flex items-center justify-between text-xs shrink-0">
+        <button
+          id="drawerPrevBtn"
+          onclick="navigateDrawer(-1)"
+          class="inline-flex items-center gap-1.5 font-semibold text-ink-700 hover:text-editorial-primary disabled:opacity-35 disabled:pointer-events-none py-1"
+        >
+          <span>← 上一部作品</span>
+        </button>
+        <span id="drawerPageIndicator" class="text-ink-500 font-medium tabular-nums">1 / 7</span>
+        <button
+          id="drawerNextBtn"
+          onclick="navigateDrawer(1)"
+          class="inline-flex items-center gap-1.5 font-semibold text-ink-700 hover:text-editorial-primary disabled:opacity-35 disabled:pointer-events-none py-1"
+        >
+          <span>下一部作品 →</span>
+        </button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- ================= JSON 輕量交換匯入彈窗（支援貼上 JSON 與拖曳 .json 檔） ================= -->
+  <div id="addBookModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+    <div onclick="closeAddBookModal()" class="fixed inset-0 bg-ink-900/50 backdrop-blur-[2px]"></div>
+    <div class="relative z-10 w-full max-w-2xl max-h-[92vh] bg-parchment-card rounded-2xl border border-parchment-border shadow-2xl flex flex-col overflow-hidden">
+      <div class="bg-parchment-header px-6 py-4 border-b border-parchment-border flex items-center justify-between shrink-0">
+        <div>
+          <span class="text-[10px] font-bold tracking-widest uppercase text-editorial-primary">JSON DATA IMPORT</span>
+          <h3 class="font-serif text-lg font-bold text-ink-900">匯入書籍 JSON（支援貼上程式碼或拖曳 .json 檔）</h3>
+        </div>
+        <button onclick="closeAddBookModal()" class="w-8 h-8 rounded-full bg-parchment-card hover:bg-ink-900 text-ink-700 hover:text-parchment-card flex items-center justify-center transition">✕</button>
+      </div>
+
+      <div class="p-6 overflow-y-auto space-y-5 text-xs sm:text-sm">
+        <!-- 拖曳檔案上傳區 -->
+        <div
+          id="jsonDropZone"
+          onclick="document.getElementById('jsonFileInput').click()"
+          ondragover="handleJsonDragOver(event)"
+          ondragleave="handleJsonDragLeave(event)"
+          ondrop="handleJsonDrop(event)"
+          class="border-2 border-dashed border-[#B9CEDE] hover:border-editorial-primary bg-[#E5EEF5]/45 hover:bg-[#E5EEF5]/75 rounded-2xl p-6 text-center cursor-pointer transition space-y-2"
+        >
+          <input
+            id="jsonFileInput"
+            type="file"
+            accept=".json,application/json"
+            onchange="handleJsonFileSelect(event)"
+            class="hidden"
+          />
+          <div class="w-10 h-10 mx-auto rounded-full bg-parchment-card border border-[#B9CEDE] flex items-center justify-center text-editorial-primary shadow-2xs">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+            </svg>
+          </div>
+          <p class="font-serif text-sm sm:text-base font-bold text-editorial-primary">
+            將 AI 生成的 <code class="px-1.5 py-0.5 rounded bg-white border border-parchment-border text-xs">.json</code> 檔拖曳到這裡，或點擊選擇檔案
+          </p>
+          <p class="text-[11px] text-ink-600">
+            支援「單本書籍 JSON」直接新增入庫，也支援「完整書單備份 JSON」一鍵還原所有書籍與筆記。
+          </p>
+        </div>
+
+        <!-- 文字貼上區 -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label for="jsonPasteInput" class="text-xs font-bold text-ink-900">
+              或直接貼上 AI 輸出的 JSON 程式碼：
+            </label>
+            <div class="flex items-center gap-3">
+              <button
+                type="button"
+                onclick="fillSampleJsonTemplate()"
+                class="text-[11px] font-semibold text-editorial-primary hover:underline"
+              >填入格式範例</button>
+              <button
+                type="button"
+                onclick="document.getElementById('jsonPasteInput').value=''; updateJsonPreviewStatus('');"
+                class="text-[11px] text-ink-500 hover:text-editorial-rose underline"
+              >清空</button>
+            </div>
+          </div>
+          <textarea
+            id="jsonPasteInput"
+            rows="9"
+            oninput="previewPastedJson(this.value)"
+            placeholder='貼上 JSON 內容，例如：
+{
+  "id": "3822011353",
+  "krTitle": "최근 X-세대의 문제적♥",
+  "zhTitle": "最近 X-世代的問題♥",
+  ...
+}'
+            class="w-full font-mono bg-parchment-sub px-3.5 py-3 rounded-xl border border-parchment-border text-xs leading-relaxed focus:bg-parchment-card focus:outline-none focus:border-editorial-primary placeholder:text-ink-400"
+          ></textarea>
+          <div id="jsonImportStatus" class="text-xs font-semibold text-ink-500 min-h-[20px]">
+            貼上 JSON 或選取檔案後，系統會自動檢查格式並顯示預覽。
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-parchment-header px-6 py-3.5 border-t border-parchment-border flex items-center justify-end gap-2.5 shrink-0">
+        <button onclick="closeAddBookModal()" class="px-4 py-2 rounded-full bg-parchment-card border border-parchment-border text-xs font-semibold text-ink-700 hover:bg-parchment-sub transition">
+          取消
+        </button>
+        <button onclick="confirmImportJson()" class="px-5 py-2 rounded-full bg-editorial-primary hover:bg-editorial-primaryHover text-parchment-card text-xs font-bold transition shadow-sm">
+          確認匯入書單
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ================= 1. 韓文 BL Hashtag 繁體中文翻譯字典與智能分類器 =================
+    const TAG_TRANSLATION_MAP = {
+      "#구원": "#救贖",
+      "#미남수": "#美男受",
+      "#현대물": "#現代物",
+      "#학원/캠퍼스물": "#校園/大學物",
+      "#대학생": "#大學生",
+      "#코믹/개그물": "#喜劇/搞笑物",
+      "#삽질물": "#虐心糾結物",
+      "#성장물": "#成長物",
+      "#공시점": "#攻視角",
+      "#수시점": "#受視角",
+      "#다정공": "#溫柔攻",
+      "#집착공": "#執著攻",
+      "#연하공": "#年下攻",
+      "#미인공": "#美人攻",
+      "#울보공": "#愛哭攻",
+      "#대형견공": "#大型犬攻",
+      "#순진공": "#純真攻",
+      "#귀염공": "#可愛攻",
+      "#헌신공": "#獻身攻",
+      "#사랑꾼공": "#愛妻/情聖攻",
+      "#순정공": "#純情攻",
+      "#상처공": "#受傷攻",
+      "#존댓말공": "#敬語攻",
+      "#다정수": "#溫柔受",
+      "#연상수": "#年上受",
+      "#헌신수": "#獻身受",
+      "#재벌수": "#財閥受",
+      "#순정수": "#純情受",
+      "#상처수": "#受傷受",
+      "#얼빠수": "#顏控受",
+      "#오해/착각": "#誤會/錯覺",
+      "#스포츠": "#運動題材",
+      "#첫사랑": "#初戀",
+      "#재회물": "#重逢物",
+      "#애증": "#愛恨交織",
+      "#나이차이": "#年齡差",
+      "#단행본": "#單行本",
+      "#쌍방구원": "#雙向救贖",
+      "#파트너": "#砲友/伴侶",
+      "#동정공": "#處男攻",
+      "#아기공": "#小奶狗/寶寶攻",
+      "#직진공": "#直進攻",
+      "#약까칠공": "#微傲嬌攻",
+      "#야구선수공": "#棒球選手攻",
+      "#야구밖에모르공": "#眼裡只有棒球攻",
+      "#사회성떨어지공": "#缺乏社會性攻",
+      "#약흑화공": "#微黑化攻",
+      "#능글수": "#腹黑油滑受",
+      "#유죄수": "#有罪(撩人)受",
+      "#쾌남수": "#爽朗陽光受",
+      "#야구선수였수": "#曾是棒球選手受",
+      "#트라우마있수": "#有心理創傷受",
+      "#자기혐오수": "#自我厭惡受",
+      "#애절물": "#深情虐心物",
+      "#호구공": "#忠犬傻瓜攻",
+      "#짝사랑공": "#單戀攻",
+      "#무심수": "#冷漠受",
+      "#후회수": "#後悔受",
+      "#연예계": "#演藝圈",
+      "#원나잇": "#一夜情",
+      "#자낮수": "#自卑受",
+      "#입덕부정수": "#口嫌體正直受",
+      "#미남공": "#美男攻",
+      "#서양풍": "#西方風",
+      "#시대물": "#時代物",
+      "#시리어스물": "#正劇向",
+      "#3인칭시점": "#第三人稱視角",
+      "#미인수": "#美人受",
+      "#적극수": "#積極受",
+      "#강수": "#強受",
+      "#츤데레수": "#傲嬌受",
+      "#우월수": "#優越受",
+      "#능력수": "#能力受",
+      "#외국인": "#外國人",
+      "#왕족/귀족": "#王族/貴族",
+      "#귀족공": "#貴族攻",
+      "#순진->능글공": "#純真轉腹黑攻",
+      "#잘생쁨공": "#俊美帥氣攻",
+      "#작가수": "#作家受",
+      "#혁명가수": "#革命家受",
+      "#사별수": "#喪偶受",
+      "#삼각관계": "#三角關係",
+      "#강공": "#強攻",
+      "#군림수": "#君臨(女王)受",
+      "#까칠수": "#傲嬌/難搞受",
+      "#유혹수": "#誘惑受",
+      "#질투": "#嫉妒",
+      "#헤테로수": "#異性戀受",
+      "#문란수": "#濫情受",
+      "#쓰레기수": "#渣受",
+      "#배우수": "#演員受",
+      "#판타지물": "#奇幻物",
+      "#피폐물": "#暗黑虐心物",
+      "#사건물": "#事件懸疑物",
+      "#까칠공": "#傲嬌/冷酷攻",
+      "#절륜공": "#絕倫攻",
+      "#잔망수": "#狡黠俏皮受",
+      "#계략수": "#心機受",
+      "#계약": "#契約關係",
+      "#초능력": "#超能力",
+      "#무심공": "#冷漠攻",
+      "#연상공": "#年上攻",
+      "#말없공": "#寡言攻",
+      "#팔&손에타투있공": "#手臂與手背刺青攻",
+      "#싸움잘하공": "#很會打架攻",
+      "#눈치빠르공": "#眼力敏銳攻",
+      "#가끔욱하공": "#偶爾暴躁攻",
+      "#연하수": "#年下受",
+      "#자유분방수": "#自由奔放受",
+      "#약간나르시시트수": "#微自戀受",
+      "#나름능력수": "#還算有能力受",
+      "#잘웃수": "#愛笑受",
+      "#근데그게진심은아니수": "#但那笑容並非真心受",
+      "#가이드버스": "#嚮導宇宙",
+      "#하드코어": "#重口味(Hardcore)",
+      "#굴림수": "#受虐/歷劫受",
+      "#복수": "#復仇",
+      "#배틀연애": "#相愛相殺",
+      "#어반판타지": "#都市奇幻",
+      "#가상국가": "#架空國家",
+      "#포스트아포칼립스": "#末日廢土",
+      "#군부물": "#軍旅物",
+      "#로코": "#浪漫喜劇",
+      "#광신도공": "#狂信徒攻",
+      "#동정공": "#處男攻",
+      "#에스퍼공": "#哨兵(異能者)攻",
+      "#군림도하고굴림도하수": "#能君臨也能受虐受",
+      "#가이드수": "#嚮導受",
+      "#난팀장이고넌팀원이야": "#我是隊長你是隊員",
+      "#그만싸우길바라": "#希望別再吵了",
+      "#능욕공": "#凌辱攻",
+      "#복흑/계략공": "#腹黑/心機攻",
+      "#재벌공": "#財閥攻",
+      "#SM": "#SM調教",
+      "#인외존재": "#非人存在",
+      "#정치/사회/재벌": "#政治/社會/財閥",
+      "#라이벌/열등감": "#宿敵/自卑感",
+      "#냉혈공": "#冷血攻",
+      "#신분위장물": "#身分偽裝物",
+      "#특수요원물": "#特務特工物",
+      "#인외공": "#非人攻",
+      "#유혹공": "#誘惑攻",
+      "#예민공": "#敏感攻",
+      "#희생공": "#犧牲攻",
+      "#군수사업가공": "#軍火企業家攻",
+      "#뱀파이어공": "#吸血鬼攻",
+      "#조향사수": "#調香師受",
+      "#비밀요원수": "#秘密特工受",
+      "#앞뒤문란수": "#前後不拘濫情受",
+      "#또라이수": "#瘋批受",
+      "#약피폐": "#微暗黑虐心",
+      "#기억상실": "#失憶",
+      "#혐관": "#死對頭關係",
+      "#오메가버스": "#ABO世界觀",
+      "#알파공": "#Alpha攻",
+      "#오메가수": "#Omega受",
+      "#베타수": "#Beta受",
+      "#임신수": "#生子/懷孕受",
+      "#도망수": "#逃跑受",
+      "#후회공": "#追妻火葬場(後悔攻)",
+      "#계략공": "#心機攻",
+      "#광공": "#瘋批攻",
+      "#연예인수": "#藝人受",
+      "#동양풍": "#東方風",
+      "#궁정물": "#宮廷物",
+      "#황제공": "#皇帝攻",
+      "#신하수": "#臣子受",
+      "#무협": "#武俠",
+      "#사제지간": "#師徒關係",
+      "#선후배": "#前後輩",
+      "#사내연애": "#辦公室戀情",
+      "#소꿉친구": "#青梅竹馬",
+      "#짝사랑수": "#單戀受",
+      "#병약수": "#病弱受",
+      "#굴림공": "#歷劫攻",
+      "#불주둥이공": "#毒舌攻",
+      "#입덕부정공": "#否認入坑攻",
+      "#통제공": "#控制慾攻",
+      "#헤테로공": "#異性戀攻",
+      "#헤테로공(?)": "#異性戀攻(?)",
+      "#가난수": "#貧窮受",
+      "#게이수": "#同志受",
+      "#천재공": "#天才攻",
+      "#외유내강수": "#外柔內剛受",
+      "#직진수": "#直進受",
+      "#능글공": "#腹黑油滑攻",
+      "#조신수": "#賢淑溫順受",
+      "#떡대수": "#壯碩受",
+      "#쾌남공": "#爽朗陽光攻",
+      "#초딩공": "#小學生幼稚攻",
+      "#개아가공": "#渣攻",
+      "#후회없공": "#不後悔攻",
+      "#변태공": "#變態攻",
+      "#절륜수": "#絕倫受",
+      "#유죄공": "#有罪(撩人)攻",
+      "#얼빠공": "#顏控攻"
+    };
+
+// 過濾 Ridibooks 平台自動生成的數據、規格與銷售篩選標籤（非作品內容屬性）
+    const PLATFORM_NOISE_TAGS = new Set([
+      "#단행본", "#연재", "#완결", "#무료", "#이벤트", "#할인", "#리디셀렉트", "#세트"
+    ]);
+
+    function isPlatformNoiseTag(krTag) {
+      const t = krTag.trim();
+      if (!t || t === "#") return true;
+      if (PLATFORM_NOISE_TAGS.has(t)) return true;
+      // 過濾：별점N개이상、리뷰N개이상、평점N점이상、N권이상、N원、N~N원、N만원초과、N%할인
+      if (/^#(별점|리뷰|평점)\d+/.test(t)) return true;
+      if (/^#\d+(권이상|원|만원|%|~\d+원)/.test(t)) return true;
+      return false;
+    }
+
+    // 合併本機儲存的 AI 動態翻譯標籤字典
+    function getDynamicTagMap() {
+      return { ...TAG_TRANSLATION_MAP, ...(appState.customTagMap || {}) };
+    }
+
+    function translateTag(krTag) {
+      const normalized = krTag.startsWith("#") ? krTag.trim() : `#${krTag.trim()}`;
+      const map = getDynamicTagMap();
+      if (map[normalized]) {
+        return map[normalized];
+      }
+      // 處理結尾帶有 (?) 或括號補充的標籤（例如 #헤테로공(?) -> 先查 #헤테로공 再補上 (?)）
+      const suffixMatch = normalized.match(/^(#[^()]+)(\([^)]+\))$/);
+      if (suffixMatch && map[suffixMatch[1]]) {
+        return `${map[suffixMatch[1]]}${suffixMatch[2]}`;
+      }
+      let text = normalized.slice(1);
+      if (/공(\(\?\))?$/.test(text)) return `#${text.replace(/공(\(\?\))?$/, "攻$1")}`;
+      if (/수(\(\?\))?$/.test(text)) return `#${text.replace(/수(\(\?\))?$/, "受$1")}`;
+      if (text.endsWith("물")) return `#${text.slice(0, -1)}題材`;
+      return normalized;
+    }
+
+    function categorizeBookTags(book) {
+      const gongTags = [];
+      const shouTags = [];
+      const storyTags = [];
+      const seenKr = new Set();
+
+      const addTag = (rawKr) => {
+        const kr = rawKr.startsWith("#") ? rawKr.trim() : `#${rawKr.trim()}`;
+        if (seenKr.has(kr) || isPlatformNoiseTag(kr)) return;
+        seenKr.add(kr);
+
+        const zh = translateTag(kr);
+        const item = { kr, zh };
+
+        // 視角標籤歸入全書劇情標籤
+        if (kr === "#공시점" || kr === "#수시점") {
+          storyTags.push(item);
+          return;
+        }
+
+        // 支援結尾含 (?) 或括號補充的攻／受屬性判斷（如 #헤테로공(?)）
+        if (/공(\(\?\))?$/.test(kr) || /攻(\(\?\))?$/.test(zh)) {
+          gongTags.push(item);
+        } else if (/수(\(\?\))?$/.test(kr) || /受(\(\?\))?$/.test(zh)) {
+          shouTags.push(item);
+        } else {
+          storyTags.push(item);
+        }
+      };
+
+      (book.hashtags || []).forEach(addTag);
+
+      // 補抓散布在 BL 指南、攻受設定與簡介中的任何 #標籤（支援 ()、?、->、&、/ 等符號）
+      const extraSources = [
+        book.blGuide?.gong || "",
+        book.blGuide?.shou || "",
+        book.blGuide?.keywords || "",
+        ...(Array.isArray(book.synopsis) ? book.synopsis : [])
+      ];
+      extraSources.forEach(src => {
+        const matches = src.match(/#[가-힣A-Za-z0-9_/>&()?-]+/g) || [];
+        matches.forEach(addTag);
+      });
+
+      return { gongTags, shouTags, storyTags };
+    }
+    function cleanCharacterBio(bioText) {
+      if (!bioText) return "";
+      return bioText.replace(/（[^）]*#[^）]*）/g, "").replace(/\([^)]*#[^)]*\)/g, "").trim();
+    }
+
+    // ================= 2. 預設 7 部書籍完整資料庫 =================
+    const DEFAULT_BOOKS_DATA = [
+      {
+        id: "809056566",
+        url: "https://ridibooks.com/books/809056566",
+        coverUrl: "https://img.ridicdn.net/cover/809056566/xxlarge",
+        krTitle: "데드 레드 로맨스 (Dead Red Romance)",
+        zhTitle: "Dead Red Romance（死紅羅曼史）",
+        author: "료키 (Ryoki)",
+        publisher: "시크노블",
+        volumesCount: 6,
+        volumesText: "全 6 冊（單冊 2,000~4,000₩）",
+        rating: "★ 4.7 (76人評分)",
+        defaultOriginalPrice: 21000,
+        defaultDiscountPercent: 0,
+        hashtags: [
+          "#구원", "#미남수", "#현대물", "#학원/캠퍼스물", "#대학생", "#코믹/개그물", "#삽질물", "#성장물",
+          "#공시점", "#수시점", "#다정공", "#집착공", "#연하공", "#미인공", "#울보공", "#대형견공",
+          "#순진공", "#귀염공", "#헌신공", "#사랑꾼공", "#순정공", "#상처공", "#존댓말공", "#다정수",
+          "#연상수", "#헌신수", "#재벌수", "#순정수", "#상처수", "#얼빠수", "#오해/착각", "#스포츠",
+          "#첫사랑", "#재회물", "#애증", "#나이차이", "#단행본", "#쌍방구원", "#파트너", "#동정공",
+          "#아기공", "#직진공", "#약까칠공", "#야구선수공", "#야구밖에모르공", "#사회성떨어지공", "#약흑화공",
+          "#능글수", "#유죄수", "#쾌남수", "#야구선수였수", "#트라우마있수", "#자기혐오수"
+        ],
+        blGuide: {
+          background: "現代物 · 校園/大學物",
+          keywords: "重逢物 · 喜劇/搞笑物 · 愛恨 · 誤會/錯覺 · 運動 · 初戀 · 雙向救贖 · 砲友/伴侶 · 虐心糾結 · 成長物",
+          gong: "崔英宇（21-26歲）— 韓國大學棒球隊投手。有著不像棒球選手的白皙皮膚與華麗外貌。因生活只有棒球而單純無垢、沒朋友且缺乏社會性，但鎖定目標後會果斷直進，後來成為聯盟最強終結者。忘不了初戀勝赫，思念的同時又比誰都恨他。",
+          shou: "權勝赫（25-30歲）— 韓國大學企管系代表帥哥，也是誠一集團會長的獨生子。因意外事故放棄棒球後隨波逐流地生活，直到遇見英宇並墜入愛河。因某種理由親手拋棄了英宇，實則比誰都支持與疼愛他。平時精明的腦袋只要站在心愛的英宇面前就會當機。",
+          whenToRead: "想看為了愛情不顧一切、毫無煞車直進的年下攻，最終攻陷年上受的時候。",
+          quote: "「我從一開始最擅長的就是直球。」"
+        },
+        synopsis: [
+          "韓國大學企管系公認的代表帥哥權勝赫。家世顯赫、頭腦聰明，令眾人羨慕的他，唯一沒能擁有的只有一樣——棒球。",
+          "「請跟我做愛吧。聽說要跟學長做愛，我才能把球投好。」出現在勝赫面前的棒球隊投手崔英宇，突然提出這般要求？",
+          "「學長，真的好舒服！」「……怎麼會這麼舒服？」像剛出生的小鴨子般只跟在勝赫身後的英宇。勝赫在不知不覺間對英宇動了心，卻因某種緣故狠心地拋棄了英宇。",
+          "五年後，成為聯盟最強終結者的英宇，與當年冷酷拋棄自己的勝赫重逢了。",
+          "「跟我上床吧，理事。」「我應該說過沒打算跟你發展吧。才過幾年就忘了？」「說什麼呢？我是說當伴侶，性伴侶。該不會以為我還愛著理事吧？」「……」「只是想找點樂子罷了。你不也一樣嗎？玩膩了就把我丟掉。我就不能也找點樂子嗎？」「我會讓你覺得很有趣的。對理事來說，樂趣不就是全部嗎。」",
+          "比誰都深愛，卻也變得比誰都怨恨的人。英宇再也無法放任勝赫不管。"
+        ]
+      },
+      {
+        id: "4146000001",
+        url: "https://ridibooks.com/books/4146000001",
+        coverUrl: "https://img.ridicdn.net/cover/4146000001/xxlarge",
+        krTitle: "디스 매직 모먼트 (This magic moment)",
+        zhTitle: "This Magic Moment（這魔幻時刻）",
+        author: "체심 (Chesim)",
+        publisher: "비욘드",
+        volumesCount: 9,
+        volumesText: "全 9 冊（本篇1~6卷＋IF外傳＋序幕＋最新外傳，單冊 1,440~3,150₩）",
+        rating: "★ 4.6 (1,333人評分)",
+        defaultOriginalPrice: 25700,
+        defaultDiscountPercent: 10,
+        hashtags: [
+          "#현대물", "#삽질물", "#성장물", "#애절물", "#다정공", "#연하공", "#미인공", "#대형견공",
+          "#순진공", "#호구공", "#헌신공", "#사랑꾼공", "#순정공", "#짝사랑공", "#상처공", "#무심수",
+          "#연상수", "#상처수", "#후회수", "#얼빠수", "#오해/착각", "#연예계", "#첫사랑", "#원나잇",
+          "#나이차이", "#단행본", "#직진공", "#자낮수", "#입덕부정수"
+        ],
+        blGuide: {
+          background: "現代物 · 虐心深情物 · 糾結拉扯物 · 成長物",
+          keywords: "初戀 · 一夜情 · 年齡差 · 誤會/錯覺 · 演藝圈",
+          gong: "石熙載（22歲）— 音樂系主修小提琴的大學生，性格內向沉靜。遺傳了知名演員母親的出眾外貌，但因母親對外宣稱未婚，石熙載的存在一直被隱藏。將刻骨銘心的漫長孤獨全數傾注在初戀兼單戀對象李賢身上，藉此支撐自己。",
+          shou: "李賢（29歲）— 乍看冷漠但笑容極具魅力的男子。常行動快於思考、帶點衝動，卻在痛切磨平自身稜角後成為獨當一面的社會人。深知自己容易屈服於慾望，因此絕不與工作牽扯對象上床、公私分明。對初戀留有心理創傷。",
+          whenToRead: "想看哀切動人的單戀故事，以及兩人用愛治癒彼此孤獨與傷痕的小說時。",
+          quote: "石熙載相信著李賢。相信自己的愛會比他的偽惡更強大。即便一再受傷，最終獲勝的仍會是自己。"
+        },
+        synopsis: [
+          "29歲的音樂劇製作人李賢。因工作繁重毫無私生活，戀愛對他而言是奢侈，加上討厭情感上過度糾纏的性格，雖然是自己把世界越縮越小，李賢卻仍時常感到難以忍受的孤獨。",
+          "三年前的生日也是如此。討厭獨自過生日的李賢衝動地找了一夜情，卻在那天遇見了迄今見過最俊美的男人……。",
+          "「喜歡被綁起來嗎？」「被綁……？嗯，可以。」「那多人一起呢？」原以為是個口味激烈的變態，進了飯店對方卻反而害羞起來，甚至流露出對男人的抗拒……李賢斷定他是個對男同性戀好奇的直男，畢竟最後性愛還是被拒絕了。「看來你也不喜歡太飢渴的傢伙，抱歉。」本以為就此結束。",
+          "然而那場以為失敗的一夜情，卻在巧合與巧合重疊下持續了三年。不知彼此年齡、職業與喜好，僅共享夜晚的第三年……「我是新人演員石熙載。」在為新音樂劇簽約的場合，「他」突然現身了——李賢維持最久的性伴侶，石熙載。",
+          "＊＊＊ 22歲的大學生石熙載。三年前他偶然救了差點遭輪暴的男人，一眼鐘情並無可自拔地陷落。為了忙碌的他再想見也忍耐，深知自己沒資格而不曾索求任何事物，完全馴服於順從的單戀中……但無盡的愛來到第三年，喜歡的心情卻像病一樣越陷越深，開始渴望連他的白天也一同佔有。",
+          "「你該不會，是想跟我談戀愛吧？」然而等來的卻是心愛之人冷漠的臉孔。在斷然劃清界線並推開自己的他面前，石熙載只能痛苦地吐露隱藏了三年的真心：「我只是想照顧你。因為PD長得很像我的初戀。」"
+        ]
+      },
+      {
+        id: "120092239",
+        url: "https://ridibooks.com/books/120092239",
+        coverUrl: "https://img.ridicdn.net/cover/120092239/xxlarge",
+        krTitle: "록산느 (Roxanne)",
+        zhTitle: "羅克珊 (Roxanne)",
+        author: "서효 (Seohyo)",
+        publisher: "에페Epee",
+        volumesCount: 4,
+        volumesText: "全 4 冊（單冊 3,200~3,600₩）",
+        rating: "★ 4.9 (55人評分)",
+        defaultOriginalPrice: 13200,
+        defaultDiscountPercent: 0,
+        hashtags: [
+          "#미남공", "#서양풍", "#시대물", "#시리어스물", "#3인칭시점", "#다정공", "#집착공", "#연하공",
+          "#순정공", "#상처공", "#존댓말공", "#미인수", "#연상수", "#적극수", "#강수", "#츤데레수",
+          "#우월수", "#상처수", "#능력수", "#외국인", "#왕족/귀족", "#첫사랑", "#재회물", "#애증",
+          "#단행본", "#귀족공", "#순진->능글공", "#잘생쁨공", "#작가수", "#혁명가수", "#사별수", "#삼각관계"
+        ],
+        blGuide: {
+          background: "歷史時代物 · BL（19世紀風架空時代物）",
+          keywords: "時代物 · 西方風 · 初戀 · 重逢物 · 愛恨 · 正劇向 · 三角關係 · 外國人 · 王族/貴族 · 第三人稱視角",
+          gong: "尤里·瓦倫多夫 — 卡斯塔涅王國的年輕貴族。十年前留學期間遇見伊賽並深深著迷，卻遭對方以悲慘的方式拋棄。對因政治因素流亡至卡斯塔涅的伊賽懷抱著複雜的熱情。",
+          shou: "伊賽·盧茨卡·阿列克謝 — 帝國屬領西茲納出身的反體制作家、分離主義革命家。深愛著尤里望向自己時那雙盲目的眼眸，但無論過去或現在，對他而言最重要的都不是愛情。",
+          whenToRead: "想看在複雜時代背景下，曾彼此傷害的兩個人再度重逢的故事時。",
+          quote: "愛情有時是陷阱。讓人夢想著安穩、安樂與安寧的陷阱。緊緊咬住腳踝的可怕陷阱。"
+        },
+        synopsis: [
+          "※本作為2016年初版之修訂增補再版；書中會出現與攻、受在情感上深度糾葛的女性角色。",
+          "卡斯塔涅王國伯爵尤里·瓦倫多夫，聽聞帝國留學時期的初戀伊賽·盧茨卡·阿列克謝向本國申請政治庇護的消息。儘管有意識地想避免與伊賽再度扯上關係，卻因與帝國間的政治／經濟利害考量，被半推半就地派往邊境與伊賽會面。他唯一的任務是說服伊賽撤回庇護申請，回到等待著逮捕與審判的帝國。",
+          "然而在見到失去右臂、模樣令人震驚的伊賽那一刻，尤里感受到深埋心底的陳年熱情與恨意再次復甦。如今兩人之間橫亙著一份未完成的原稿——十年前曾是伊賽戀人的女子「羅克珊」留下的日記，或是一部小說。在愛慕、嫉妒、慾望與良知之中，兩人再次回溯當年未能畫下句點的情感。",
+          "＊＊＊ 「伊夏。」聲音沙啞地裂開。相隔十年再次喚出的名字，在舌尖上如沙粒般粗糙。伊賽的肩膀猛地一顫轉過身來。「……尤里？」七年未聞的伊夏嗓音低沉沙啞……蒼白的皮膚、烏黑的長髮、如冰水般湛藍的眼眸，一切都還是他熟知的伊賽，唯獨缺少了一部分——他的右臂空蕩蕩的。「好久不見了，阿列克謝先生。」"
+        ]
+      },
+      {
+        id: "777081198",
+        url: "https://ridibooks.com/books/777081198",
+        coverUrl: "https://img.ridicdn.net/cover/777081198/xxlarge",
+        krTitle: "불티",
+        zhTitle: "火星 / 星火 (Spark)",
+        author: "틸루 (Tillu)",
+        publisher: "톤(TONE)",
+        volumesCount: 5,
+        volumesText: "全 5 冊（本篇1~4卷＋外傳，單冊 3,200~3,500₩）",
+        rating: "★ 4.5 (1,164人評分)",
+        defaultOriginalPrice: 16600,
+        defaultDiscountPercent: 0,
+        hashtags: [
+          "#미남수", "#현대물", "#시리어스물", "#성장물", "#애절물", "#다정공", "#강공", "#집착공",
+          "#미인공", "#울보공", "#대형견공", "#헌신공", "#사랑꾼공", "#순정공", "#짝사랑공", "#상처공",
+          "#군림수", "#강수", "#까칠수", "#츤데레수", "#유혹수", "#상처수", "#후회수", "#얼빠수",
+          "#질투", "#오해/착각", "#연예계", "#첫사랑", "#단행본", "#헤테로수", "#문란수", "#쓰레기수", "#배우수"
+        ],
+        blGuide: {
+          background: "現代物 · 80年代末至90年代初背景",
+          keywords: "初戀 · 成長物 · 正劇向 · 深情虐心物 · 嫉妒 · 誤會/錯覺 · 演藝圈",
+          gong: "高白宇 — 「約定茶坊」的獨生子，既是同齡孩子們的偶像，也是對母親至孝的孝子。原本以為自己不久的將來會成為小混混，過著不溫不火的日子，直到命運般遇見車紅潮而徹底燃燒。後來為了追上成為藝人的車紅潮，借用原以為已逝的「生父」力量成為娛樂公司代表。（#美男攻 #獻身攻 #純情攻 #愛妻攻 #執著攻 #愛哭攻）",
+          shou: "車紅潮 — 「菸草店」的長子，實則在父親死後被半推半就地寄養在姑姑夫婦家的累贅。對向自己示好的人來者不拒、過著放蕩生活，內心卻對拋棄自己的人們沸騰著背叛感、鬱結與怒火，同時尋找著能助長自己火勢的柴薪，日後成為活躍的演員。（#美男受 #異性戀受 #濫情受 #渣受 #受傷受 #演員受）",
+          whenToRead: "想看純情攻對異性戀風流受那份淒絕深情的純愛故事時。",
+          quote: "我要是不乖……你就用那張臉哭了。"
+        },
+        synopsis: [
+          "「約定茶坊」的獨生子高白宇，在四處尋找連未成年人都賣菸的超市時，偶然走進「菸草店」遇見了車紅潮。火花四濺的初次相遇後，高白宇為了見到車紅潮而一再造訪菸草店……。",
+          "―正文節錄：「我啊。」車紅潮手腕一折彈開瓶蓋開口說道，高白宇抬起原本盯著瓶口的視線。「本來是不跟男人兩個人單獨喝酒的。」飛出去的瓶蓋彷彿在宣告存在感般在地板上滾動，發出嘟嚕嚕的連續聲響。「為什麼會跟你喝呢？猜猜看。」車紅潮用嘴唇含住瓶口，輪到高白宇出聲了——那個不跟男人喝酒的車紅潮，為什麼偏偏跟自己喝？高白宇舔了舔嘴唇低頭開完剩下的啤酒瓶蓋，再度看向車紅潮。車紅潮一臉游刃有餘，卻又像迫切等待答案般連酒都沒喝，只直勾勾地望著高白宇。「因為我……。」緊抿的紅唇微啟。「長得漂亮。」"
+        ]
+      },
+      {
+        id: "425320341",
+        url: "https://ridibooks.com/books/425320341",
+        coverUrl: "https://img.ridicdn.net/cover/425320341/xxlarge",
+        krTitle: "크라이 미 어 리버 (Cry me a river)",
+        zhTitle: "Cry Me a River（哭成一條河）",
+        author: "체체발란스 (Chechebalance)",
+        publisher: "링크",
+        volumesCount: 6,
+        volumesText: "全 6 冊（本篇1~5卷＋外傳，單冊 2,000~3,500₩）",
+        rating: "★ 4.8 (2,261人評分)",
+        defaultOriginalPrice: 19500,
+        defaultDiscountPercent: 0,
+        hashtags: [
+          "#구원", "#현대물", "#판타지물", "#피폐물", "#사건물", "#애절물", "#3인칭시점", "#강공",
+          "#헌신공", "#까칠공", "#사랑꾼공", "#상처공", "#절륜공", "#미인수", "#적극수", "#잔망수",
+          "#헌신수", "#까칠수", "#유혹수", "#계략수", "#순정수", "#상처수", "#능력수", "#계약",
+          "#초능력", "#첫사랑", "#무심공", "#단행본", "#미남공", "#연상공", "#말없공", "#팔&손에타투있공",
+          "#싸움잘하공", "#눈치빠르공", "#가끔욱하공", "#연하수", "#자유분방수", "#약간나르시시트수",
+          "#나름능력수", "#잘웃수", "#근데그게진심은아니수"
+        ],
+        blGuide: {
+          background: "現代物 · 奇幻物",
+          keywords: "契約關係 · 初戀 · 救贖 · 超能力 · 事件懸疑物 · 深情虐心物 · 暗黑虐心物",
+          gong: "徐日旭 — 景海秀的命定之人。看到景海秀刊登的徵才啟事後應徵受僱。總是擺出一副萬事皆煩的表情無聊地坐著，但其實持續運動且食量很好。因童年經歷過慘痛事件而討厭被束縛或悶住。",
+          shou: "景海秀 — 正在尋找命定之人的不老不死咒術師。不工作時大多喝酒玩樂、揮霍人生，試圖不加思索地活著、凡事輕浮隨性，但背後藏著過去與秘密。對徐日旭說出「你是我的命定之人」後，便開始把他當成自己老公對待。",
+          whenToRead: "想看成為彼此活下去理由的愛情故事時。",
+          quote: "「老公，公主回來了。」"
+        },
+        synopsis: [
+          "擁有特殊職業的景海秀，在接下新工作時為了保護自身安全而僱用了徐日旭（攻）。除了口味合拍之外處處不對盤，景海秀原本下定決心工作結束後再也不見，卻突然對徐日旭談起命運，甚至開口喊他「老公」。為此火冒三丈的徐日旭，面無表情地抄起手邊的東西就砸了過去……。",
+          "＊＊＊ 「我喜歡你。」景海秀一動也不動，徐日旭接著補充：「你也喜歡我不是嗎。」這份不知從何而來、也不知何時會消失的感情，他怎麼能如此理直氣壯？徐日旭放低身段，單膝跪在景海秀腳邊：「想逃就逃吧。」「……。」「反正我會一直待在你身邊。」"
+        ]
+      },
+      {
+        id: "2404004151",
+        url: "https://ridibooks.com/books/2404004151",
+        coverUrl: "https://img.ridicdn.net/cover/2404004151/xxlarge",
+        krTitle: "힛 더 그라운드 (Hit the Ground)",
+        zhTitle: "Hit the Ground（重擊地面）",
+        author: "묵소 (Mukso)",
+        publisher: "북극여우",
+        volumesCount: 7,
+        volumesText: "全 7 冊（本篇1~6卷＋免費外傳，單冊 3,000~3,900₩）",
+        rating: "★ 4.6 (1,982人評分)",
+        defaultOriginalPrice: 19700,
+        defaultDiscountPercent: 0,
+        hashtags: [
+          "#구원", "#가이드버스", "#미남공", "#미남수", "#현대물", "#판타지물", "#시리어스물", "#삽질물",
+          "#피폐물", "#사건물", "#하드코어", "#3인칭시점", "#강공", "#집착공", "#연하공", "#헌신공",
+          "#순정공", "#존댓말공", "#군림수", "#연상수", "#적극수", "#강수", "#우월수", "#상처수",
+          "#굴림수", "#능력수", "#초능력", "#복수", "#첫사랑", "#재회물", "#배틀연애", "#애증",
+          "#단행본", "#어반판타지", "#가상국가", "#포스트아포칼립스", "#군부물", "#로코", "#광신도공",
+          "#동정공", "#에스퍼공", "#능글수", "#문란수", "#군림도하고굴림도하수", "#가이드수",
+          "#난팀장이고넌팀원이야", "#그만싸우길바라"
+        ],
+        blGuide: {
+          background: "現代物 · 奇幻物 · 末日廢土（Post-Apocalypse）",
+          keywords: "嚮導宇宙 · 都市奇幻 · 架空國家 · 末日廢土 · 軍旅物 · 救贖 · 浪漫喜劇 · 相愛相殺 · 重口味 · 愛恨交織",
+          gong: "無具元 — 時間系哨兵，能讓時間倒流3分鐘。北海無氏家族出身的宗教原教旨主義者，腦子裡只有家族與宗教，興趣只有吹短簫和祈禱的枯燥模範生。在國家異能力機關戰鬥組2部7隊任職三年期間，曾痛扁過三個隊長、五個隊員，是個油鹽不進的死腦筋；然而一直堅守的原則卻因唯一一人而全盤改變。",
+          shou: "尹莫難 — 三年前在戰場失去雙胞胎哥哥後獨活下來，因罪惡感患上憂鬱症與創傷後壓力症候群（PTSD）的南京尹氏家族庶子。熟稔操控「Post（新人類）」波動並精通各種體術，曾是天才戰鬥型嚮導，卻因心理創傷導致異能力與人生雙雙跌落谷底。療養三年後重返國家異能力機關西谷中心，接任戰鬥組2部7隊隊長。",
+          whenToRead: "想看在人生最悲慘的瞬間，如救贖般降臨的愛情故事時。",
+          quote: "「七年前我就把童貞獻給隊長了，只能拼上性命了。」「……什麼？獻了什麼？」"
+        },
+        synopsis: [
+          "※本小說包含高強度暴力、粗口、非合意關係與厭惡性表現，購買時請斟酌參考。",
+          "誕生為新人類「Post」中最稀有的嚮導——尹莫難。政治世家南京尹氏的庶子、受祝福的突變體，這些都是形容他的詞彙。三年前因意外事故在戰場痛失雙胞胎哥哥後，墜落為悲運天才。",
+          "頂著一頭粉紅髮、凶狠刺青與精神疾病復職的他，接任了以廢柴聞名的戰鬥組2部7隊隊長。面對滿腦子只有宗教與吹短簫的死腦筋無具元、暴躁的景海國以及愛哭鬼安範，為了目的不擇手段的小混混隊長尹莫難與隊員們處處針鋒相對……。",
+          "「你在這個團隊裡必須成為雙腿。只要我叫你走就走、叫你跑就跑，最堅硬的那根骨頭。」"
+        ]
+      },
+      {
+        id: "2036094858",
+        url: "https://ridibooks.com/books/2036094858",
+        coverUrl: "https://img.ridicdn.net/cover/2036094858/xxlarge",
+        krTitle: "아폴론의 장미",
+        zhTitle: "阿波羅的玫瑰 (Apollo's Rose)",
+        author: "칼로 (Kalo)",
+        publisher: "피아체",
+        volumesCount: 8,
+        volumesText: "全 8 冊（單冊 3,500~4,000₩）",
+        rating: "★ 4.8 (99人評分)",
+        defaultOriginalPrice: 28800,
+        defaultDiscountPercent: 0,
+        hashtags: [
+          "#구원", "#미남공", "#미남수", "#현대물", "#판타지물", "#서양풍", "#시리어스물", "#피폐물",
+          "#사건물", "#성장물", "#애절물", "#하드코어", "#다정공", "#강공", "#능욕공", "#집착공",
+          "#헌신공", "#까칠공", "#복흑/계략공", "#재벌공", "#상처공", "#절륜공", "#적극수", "#헌신수",
+          "#강수", "#까칠수", "#유혹수", "#계략수", "#상처수", "#굴림수", "#능력수", "#계약",
+          "#SM", "#인외존재", "#복수", "#질투", "#오해/착각", "#외국인", "#정치/사회/재벌", "#첫사랑",
+          "#재회물", "#라이벌/열등감", "#배틀연애", "#애증", "#냉혈공", "#단행본", "#신분위장물",
+          "#특수요원물", "#인외공", "#유혹공", "#귀족공", "#예민공", "#희생공", "#군수사업가공",
+          "#뱀파이어공", "#능글수", "#조향사수", "#비밀요원수", "#앞뒤문란수", "#또라이수", "#약피폐", "#기억상실", "#혐관"
+        ],
+        blGuide: {
+          background: "現代物 · 西方風 · 奇幻物 · 事件懸疑物",
+          keywords: "相愛相殺 · 愛恨交織 · 非人存在 · 身分偽裝物 · 特務特工物 · 失憶 · 重逢物 · 死對頭關係 · 復仇 · 成長物 · 重口味",
+          gong: "凱爾·克萊夫·桂妮薇兒·范德比爾特 — 軍工企業「代達羅斯」的代表，長期隱居後終於現身於世。身高195公分、蒼白高大的身軀裹著清冷貴氣，其真實身分是反政府恐怖組織「黑色彗星」的首領。既是高傲的理想主義者，在目的面前也是冷酷無情的行動派。以藏著火花的冰冷視線與深不可測的微笑接近伊恩，用優雅的激情動搖他。",
+          shou: "伊恩·里德 — 白天是天才調香師，夜晚化身為頹廢牧神「潘」，但沒人知道他的真實身分。因記憶空白而長期受恐慌症折磨，靠著受虐癖好緩解緊張的複雜耽美主義者。不相信任何人，卻比誰都努力生活；平時沉著冷靜，偶爾會變成瘋子。金髮綠眼、帶著諷刺微笑與狂氣的187公分美男。",
+          whenToRead: "想看原本渴望復仇的攻流下眼淚、不相信愛情的受因愛而受盡折磨，從愛恨走向救贖、成為彼此命運的關係時。",
+          quote: "「再問一次。你會跟委託人上床嗎？」「凱爾·范德比爾特先生，我的人生向來過得很單調。」伊恩懶洋洋地用眼神暗刺對方。「打聽那種事對你有什麼幫助呢？前途無量的你應該有更多其他興趣才對。」男人彷彿聽見有趣的笑話般微微搖頭笑了：「你不也很好奇嗎？你和我最終會不會一起滾上床。」"
+        },
+        synopsis: [
+          "以顧客記憶為靈感調製香水的調香師伊恩·里德——這其實是童年失憶後被培訓為秘密特工的伊恩的偽裝身分。一年前被捲入恐怖組織「黑色彗星」的爆炸事故而停職後，便獨自追查事件真相。",
+          "陰沉的秋日，造訪精品香水店的陌生客人看起來十分危險。完全長在伊恩審美點上卻令人討厭的軍火商凱爾·范德比爾特，伊恩一邊戒備著以香水為藉口接近的男人，一邊又強烈地被他吸引。「喂，我給你兩美元，要不要脫衣服？」伊恩試圖試探對方的目的，對方卻不按牌理出牌。",
+          "在巧妙挑釁與反覆試探之間，燃燒的城市裡甚至流傳出與新興宗教有關的藥物。伊恩的直覺發出警告：那個男人也懷揣著與自己一樣黑暗的秘密。「知道我為什麼不打你嗎？因為你的皮囊很合我胃口才沒動手。」「不過是被男人稍微吸引了一下，就想把火藥味錯認成菸草味嗎？」",
+          "在厭惡與渴望中彼此追逐的遊戲愈演愈烈，誰先屈服的心理戰一觸即發。男人如枷鎖般的視線宿命般湧入伊恩空虛的生命，最終他提出了一場賭上彼此的交易：「你必須承受痛苦。不是虛假的痛苦，而是真正的痛苦。」",
+          "＊正文節錄：痙攣的唇邊勾起一抹扭曲的笑，伊恩僅用嘴型低語：「——你。」凱爾微微鬆開手掌，伊恩劇烈咳嗽著發出沙啞笑聲，那笑聲裡充滿奇異的勝利感：「隧道裡……咳、那個……恐怖分子……就是你吧。」無論如何折磨也無法像布偶般徹底摧毀伊恩，他甚至喘息著笑出聲：「我那時候……哈啊……也這樣硬起來了。」因被掐住脖子而泛起的生理淚水，從褪去混濁、此刻正危險閃爍的眼角滑落。凱爾腦海中有某根弦「啪」地一聲斷裂了。"
+        ]
+      }
+    ];
+
+    // ================= 3. 狀態管理 =================
+    const STORAGE_KEY = "ridi_year_end_wishlist_v13_json_master";
+    const DEFAULT_ADMIN_PWD = "1234";
+
+    function createDefaultState() {
+      const booksState = {};
+      DEFAULT_BOOKS_DATA.forEach(book => {
+        const discountedPrice = Math.round((book.defaultOriginalPrice * (100 - book.defaultDiscountPercent)) / 100);
+        booksState[book.id] = {
+          selected: true,
+          originalPrice: book.defaultOriginalPrice,
+          discountPercent: book.defaultDiscountPercent,
+          discountedPrice: discountedPrice,
+          note: "",
+          tagsExpanded: false,
+          gongTagsExpanded: false,
+          shouTagsExpanded: false
+        };
+      });
+      return {
+        exchangeRate: 0.0235,
+        extraCoupon: 0,
+        viewMode: "list",
+        headerCompact: false,
+        adminPassword: DEFAULT_ADMIN_PWD,
+        geminiApiKey: "",
+        bookTitleOverrides: {},
+        deletedDefaultIds: [],
+        customBooks: [],
+        books: booksState
+      };
+    }
+
+    let appState = loadState();
+    let isAdminUnlocked = false;
+    let isChangePwdMode = false;
+    let pendingDeleteBookId = null;
+    let currentSearchQuery = "";
+    let activeDrawerBookId = null;
+    let activeDrawerTab = "guide";
+
+    function getAllBooks() {
+      const deletedSet = new Set(appState.deletedDefaultIds || []);
+      const ov = appState.bookTitleOverrides || {};
+      return [...DEFAULT_BOOKS_DATA.filter(b => !deletedSet.has(b.id)), ...(appState.customBooks || [])].map(b =>
+        ov[b.id] ? { ...b, zhTitle: ov[b.id].zhTitle || b.zhTitle, krTitle: ov[b.id].krTitle || b.krTitle } : b
+      );
+    }
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("ridi_year_end_wishlist_v12_full_tags") || localStorage.getItem("ridi_year_end_wishlist_v11_gemini31_flashlite") || localStorage.getItem("ridi_year_end_wishlist_v10_gemini_edit_title") || localStorage.getItem("ridi_year_end_wishlist_v7_admin");
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          const def = createDefaultState();
+          const customBooks = Array.isArray(parsed.customBooks) ? parsed.customBooks : [];
+          const deletedDefaultIds = Array.isArray(parsed.deletedDefaultIds) ? parsed.deletedDefaultIds : [];
+          const allList = [...DEFAULT_BOOKS_DATA, ...customBooks];
+
+          allList.forEach(b => {
+            if (!parsed.books || !parsed.books[b.id]) {
+              parsed.books = parsed.books || {};
+              const dp = b.defaultDiscountPercent || 0;
+              const op = b.defaultOriginalPrice || 0;
+              parsed.books[b.id] = {
+                selected: true,
+                originalPrice: op,
+                discountPercent: dp,
+                discountedPrice: Math.round((op * (100 - dp)) / 100),
+                note: "",
+                tagsExpanded: false,
+                gongTagsExpanded: false,
+                shouTagsExpanded: false
+              };
+            } else {
+              parsed.books[b.id].tagsExpanded = false;
+              parsed.books[b.id].gongTagsExpanded = false;
+              parsed.books[b.id].shouTagsExpanded = false;
+            }
+          });
+
+          return {
+            exchangeRate: typeof parsed.exchangeRate === "number" ? parsed.exchangeRate : def.exchangeRate,
+            extraCoupon: typeof parsed.extraCoupon === "number" ? parsed.extraCoupon : 0,
+            viewMode: parsed.viewMode === "grid" ? "grid" : "list",
+            headerCompact: Boolean(parsed.headerCompact),
+            adminPassword: typeof parsed.adminPassword === "string" && parsed.adminPassword ? parsed.adminPassword : DEFAULT_ADMIN_PWD,
+            geminiApiKey: typeof parsed.geminiApiKey === "string" ? parsed.geminiApiKey : "",
+            customTagMap: parsed.customTagMap && typeof parsed.customTagMap === "object" ? parsed.customTagMap : {},
+            bookTitleOverrides: parsed.bookTitleOverrides && typeof parsed.bookTitleOverrides === "object" ? parsed.bookTitleOverrides : {},
+            deletedDefaultIds: deletedDefaultIds,
+            customBooks: customBooks,
+            books: parsed.books
+          };
+        }
+      } catch (e) {
+        console.warn("讀取儲存狀態失敗，使用預設值", e);
+      }
+      return createDefaultState();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {
+        console.warn("儲存狀態失敗", e);
+      }
+    }
+
+    // ================= 4. 頂部試算欄縮放功能（右下角極簡箭頭切換） =================
+    function toggleHeaderCompact(forceState) {
+      if (typeof forceState === "boolean") {
+        appState.headerCompact = forceState;
+      } else {
+        appState.headerCompact = !appState.headerCompact;
+      }
+      saveState();
+      syncApiKeyUI();
+      applyHeaderCompactState();
+    }
+
+    function applyHeaderCompactState() {
+      const expandedEl = document.getElementById("headerExpandedView");
+      const compactEl = document.getElementById("headerCompactView");
+      const innerWrap = document.getElementById("headerInnerWrap");
+      const arrowBtn = document.getElementById("headerToggleArrowBtn");
+      const arrowIcon = document.getElementById("headerToggleArrowIcon");
+
+      if (appState.headerCompact) {
+        expandedEl.classList.add("hidden");
+        compactEl.classList.remove("hidden");
+        innerWrap.className = "max-w-5xl mx-auto px-4 sm:px-8 py-2 transition-all duration-200";
+        if (arrowIcon) arrowIcon.classList.add("rotate-180");
+        if (arrowBtn) arrowBtn.title = "展開頂部試算欄";
+      } else {
+        compactEl.classList.add("hidden");
+        expandedEl.classList.remove("hidden");
+        innerWrap.className = "max-w-5xl mx-auto px-4 sm:px-8 py-4 transition-all duration-200";
+        if (arrowIcon) arrowIcon.classList.remove("rotate-180");
+        if (arrowBtn) arrowBtn.title = "收合頂部試算欄";
+      }
+    }
+
+    // ================= 5. 管理員權限與防誤觸驗證邏輯 =================
+    function toggleAdminMode() {
+      if (isAdminUnlocked) {
+        lockAdminMode();
+      } else {
+        openAdminAuthModal();
+      }
+    }
+
+    function openAdminAuthModal() {
+      isChangePwdMode = false;
+      updateAdminModalUI();
+      document.getElementById("adminPasswordInput").value = "";
+      document.getElementById("adminPwdError").classList.add("hidden");
+      document.getElementById("adminAuthModal").classList.remove("hidden");
+      setTimeout(() => document.getElementById("adminPasswordInput").focus(), 50);
+    }
+
+    function closeAdminAuthModal() {
+      document.getElementById("adminAuthModal").classList.add("hidden");
+    }
+
+    function toggleChangePasswordMode() {
+      isChangePwdMode = !isChangePwdMode;
+      document.getElementById("adminPasswordInput").value = "";
+      document.getElementById("adminPwdError").classList.add("hidden");
+      updateAdminModalUI();
+      document.getElementById("adminPasswordInput").focus();
+    }
+
+    function updateAdminModalUI() {
+      const titleEl = document.getElementById("adminModalTitle");
+      const descEl = document.getElementById("adminModalDesc");
+      const labelEl = document.getElementById("adminPwdLabel");
+      const inputEl = document.getElementById("adminPasswordInput");
+      const switchBtn = document.getElementById("switchChangePwdBtn");
+      const submitBtn = document.getElementById("adminPwdSubmitBtn");
+
+      if (isChangePwdMode) {
+        titleEl.textContent = "設定新的管理員密碼";
+        descEl.textContent = "請輸入您想設定的新密碼（儲存後將取代原本的預設密碼 1234）。";
+        labelEl.textContent = "新管理員密碼";
+        inputEl.placeholder = "請輸入新密碼（至少 2 個字元）";
+        switchBtn.textContent = "返回密碼驗證";
+        submitBtn.textContent = "儲存新密碼並解鎖";
+      } else {
+        titleEl.textContent = "管理員權限驗證";
+        descEl.textContent = "為防止誤刪或誤改書單，請輸入管理員密碼以解鎖「匯入新書」與「刪除書籍」權限。";
+        labelEl.textContent = "管理員密碼";
+        inputEl.placeholder = "請輸入密碼（預設密碼：1234）";
+        switchBtn.textContent = "修改管理員密碼";
+        submitBtn.textContent = "確認解鎖";
+      }
+    }
+
+    function submitAdminPassword(e) {
+      e.preventDefault();
+      const inputVal = document.getElementById("adminPasswordInput").value.trim();
+      const errorEl = document.getElementById("adminPwdError");
+
+      if (isChangePwdMode) {
+        if (inputVal.length < 2) {
+          errorEl.textContent = "密碼長度請至少輸入 2 個字元。";
+          errorEl.classList.remove("hidden");
+          return;
+        }
+        appState.adminPassword = inputVal;
+        saveState();
+        isAdminUnlocked = true;
+        closeAdminAuthModal();
+        refreshAdminUI();
+        renderBooks();
+        showToast("已更新管理員密碼並解鎖書單編輯權限");
+        return;
+      }
+
+      if (inputVal === appState.adminPassword) {
+        isAdminUnlocked = true;
+        closeAdminAuthModal();
+        refreshAdminUI();
+        renderBooks();
+        showToast("已解鎖管理員權限，可匯入新書或刪除書籍");
+      } else {
+        errorEl.textContent = "密碼錯誤，請重新輸入。";
+        errorEl.classList.remove("hidden");
+        document.getElementById("adminPasswordInput").select();
+      }
+    }
+
+    function lockAdminMode() {
+      isAdminUnlocked = false;
+      refreshAdminUI();
+      renderBooks();
+      showToast("已鎖定管理員權限，書單已進入防誤觸保護");
+    }
+
+    function refreshAdminUI() {
+      const lockBtn = document.getElementById("adminLockBtn");
+      const lockIcon = document.getElementById("adminLockIcon");
+      const lockText = document.getElementById("adminLockText");
+      const addBtn = document.getElementById("addBookTriggerBtn");
+      const banner = document.getElementById("adminBanner");
+
+      if (isAdminUnlocked) {
+        lockBtn.className = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-bold transition";
+        lockIcon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z"></path>`;
+        lockText.textContent = "編輯已解鎖";
+        addBtn.classList.remove("hidden");
+        banner.classList.remove("hidden");
+      } else {
+        lockBtn.className = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-parchment-card hover:bg-parchment-sub text-ink-700 border border-parchment-border text-xs font-semibold transition";
+        lockIcon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>`;
+        lockText.textContent = "管理書單";
+        addBtn.classList.add("hidden");
+        banner.classList.add("hidden");
+      }
+    }
+
+    function requestDeleteBook(bookId) {
+      if (!isAdminUnlocked) {
+        openAdminAuthModal();
+        return;
+      }
+      const targetBook = getAllBooks().find(b => b.id === bookId);
+      if (!targetBook) return;
+
+      pendingDeleteBookId = bookId;
+      document.getElementById("deleteTargetBookTitle").textContent = `《${targetBook.zhTitle}》`;
+      document.getElementById("deleteConfirmModal").classList.remove("hidden");
+    }
+
+    function closeDeleteConfirmModal() {
+      pendingDeleteBookId = null;
+      document.getElementById("deleteConfirmModal").classList.add("hidden");
+    }
+
+    function executeConfirmedBookDelete() {
+      if (!pendingDeleteBookId) return;
+      const bookId = pendingDeleteBookId;
+      const targetBook = getAllBooks().find(b => b.id === bookId);
+      const bookName = targetBook ? targetBook.zhTitle : "該書籍";
+
+      const isDefault = DEFAULT_BOOKS_DATA.some(b => b.id === bookId);
+      if (isDefault) {
+        if (!appState.deletedDefaultIds.includes(bookId)) {
+          appState.deletedDefaultIds.push(bookId);
+        }
+      } else {
+        appState.customBooks = appState.customBooks.filter(b => b.id !== bookId);
+      }
+
+      delete appState.books[bookId];
+      saveState();
+
+      if (activeDrawerBookId === bookId) {
+        closeBookDrawer();
+      }
+
+      closeDeleteConfirmModal();
+      closeEditTitleModal();
+      populateQuickJumpSelect();
+      updateDashboardTotals();
+      renderBooks();
+      showToast(`已從書單中移除《${bookName}》`);
+    }
+
+    // ================= 6. 提示訊息與格式化工具 =================
+    let toastTimer = null;
+    function showToast(msg) {
+      const toast = document.getElementById("toast");
+      const toastMsg = document.getElementById("toastMessage");
+      toastMsg.textContent = msg;
+      toast.classList.remove("hidden");
+      requestAnimationFrame(() => {
+        toast.classList.remove("translate-y-2", "opacity-0");
+      });
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add("translate-y-2", "opacity-0");
+        setTimeout(() => toast.classList.add("hidden"), 300);
+      }, 2500);
+    }
+
+    function formatKrw(num) {
+      return Math.round(num).toLocaleString("zh-TW") + " ₩";
+    }
+
+    function formatTwd(krw) {
+      const twd = Math.round(krw * appState.exchangeRate);
+      return "NT$ " + twd.toLocaleString("zh-TW");
+    }
+
+    function generateFallbackCoverSvg(title) {
+      const safeTitle = (title || "RIDIBOOKS").slice(0, 12);
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="340" viewBox="0 0 240 340">
+        <defs>
+          <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#1B4965"/>
+            <stop offset="100%" stop-color="#3A2D32"/>
+          </linearGradient>
+        </defs>
+        <rect width="240" height="340" fill="url(#g)"/>
+        <rect x="16" y="16" width="208" height="308" fill="none" stroke="#E7E2D8" stroke-opacity="0.35" stroke-width="1"/>
+        <text x="120" y="155" fill="#F9F7F2" font-family="serif" font-size="16" font-weight="bold" text-anchor="middle">${safeTitle}</text>
+        <text x="120" y="185" fill="#C8BFA8" font-family="sans-serif" font-size="10" letter-spacing="3" text-anchor="middle">RIDIBOOKS</text>
+      </svg>`;
+      return "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg);
+    }
+
+    // ================= 7. 「書目」下拉選單與排版切換 =================
+    function populateQuickJumpSelect() {
+      const select = document.getElementById("quickJumpSelect");
+      if (!select) return;
+      const allBooks = getAllBooks();
+      select.innerHTML = `<option value="">書目</option>`;
+      allBooks.forEach((book, idx) => {
+        const opt = document.createElement("option");
+        opt.value = book.id;
+        opt.textContent = `0${idx + 1}. ${book.zhTitle}`;
+        select.appendChild(opt);
+      });
+    }
+
+    function jumpToBookCard(bookId) {
+      if (!bookId) return;
+      const select = document.getElementById("quickJumpSelect");
+
+      if (currentSearchQuery.trim() !== "") {
+        clearSearch();
+      }
+
+      const targetEl = document.getElementById(`book_item_${bookId}`);
+      if (targetEl) {
+        const headerEl = document.getElementById("topHeader");
+        const headerHeight = headerEl ? headerEl.offsetHeight : 80;
+        const elementTop = targetEl.getBoundingClientRect().top + window.scrollY;
+        const offsetPosition = Math.max(0, elementTop - headerHeight - 16);
+
+        window.scrollTo({
+          top: offsetPosition,
+          behavior: "smooth"
+        });
+
+        targetEl.classList.remove("jump-highlight");
+        void targetEl.offsetWidth;
+        targetEl.classList.add("jump-highlight");
+      }
+
+      if (select) {
+        setTimeout(() => {
+          select.value = "";
+        }, 400);
+      }
+    }
+
+    function scrollToTopSmooth() {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function setViewMode(mode) {
+      appState.viewMode = mode === "grid" ? "grid" : "list";
+      saveState();
+      updateViewToggleButtons();
+      renderBooks();
+    }
+
+    function updateViewToggleButtons() {
+      const listBtn = document.getElementById("viewBtn_list");
+      const gridBtn = document.getElementById("viewBtn_grid");
+      if (!listBtn || !gridBtn) return;
+
+      const activeClass = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition bg-parchment-card text-ink-900 shadow-2xs";
+      const inactiveClass = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition text-ink-500 hover:text-ink-900";
+
+      if (appState.viewMode === "grid") {
+        gridBtn.className = activeClass;
+        listBtn.className = inactiveClass;
+      } else {
+        listBtn.className = activeClass;
+        gridBtn.className = inactiveClass;
+      }
+    }
+
+    // ================= 8. 核心計算與雙模式渲染 =================
+    function updateDashboardTotals() {
+      const allBooks = getAllBooks();
+      let selectedCount = 0;
+      let totalVolumes = 0;
+      let totalOriginal = 0;
+      let totalDiscounted = 0;
+
+      allBooks.forEach(book => {
+        const st = appState.books[book.id];
+        if (st && st.selected) {
+          selectedCount += 1;
+          totalVolumes += Number(book.volumesCount) || 1;
+          totalOriginal += Number(st.originalPrice) || 0;
+          totalDiscounted += Number(st.discountedPrice) || 0;
+        }
+      });
+
+      const coupon = Math.max(0, Number(appState.extraCoupon) || 0);
+      const finalPayable = Math.max(0, totalDiscounted - coupon);
+      const totalSaved = Math.max(0, totalOriginal - finalPayable);
+      const effectivePct = totalOriginal > 0 ? ((totalSaved / totalOriginal) * 100).toFixed(1) : "0.0";
+
+      document.getElementById("statSelectedBooks").textContent = `${selectedCount} / ${allBooks.length} 部`;
+      document.getElementById("statSelectedVolumes").textContent = `(共 ${totalVolumes} 冊)`;
+      document.getElementById("selectAllBtn").textContent = selectedCount === allBooks.length && allBooks.length > 0 ? "全不選" : "全選";
+
+      document.getElementById("statOriginalKrw").textContent = formatKrw(totalOriginal);
+      document.getElementById("statOriginalTwd").textContent = `約 ${formatTwd(totalOriginal)}`;
+
+      document.getElementById("statFinalKrw").textContent = formatKrw(finalPayable);
+      document.getElementById("statFinalTwd").textContent = `約 ${formatTwd(finalPayable)}`;
+      document.getElementById("statEffectiveDiscount").textContent = `省 ${effectivePct}%`;
+
+      document.getElementById("statSavedKrw").textContent = `- ${formatKrw(totalSaved)}`;
+      document.getElementById("statSavedTwd").textContent = `約省 ${formatTwd(totalSaved)}`;
+
+      document.getElementById("compactSelectedBooks").textContent = `${selectedCount}/${allBooks.length} 部`;
+      document.getElementById("compactFinalKrw").textContent = formatKrw(finalPayable);
+      document.getElementById("compactFinalTwd").textContent = `(${formatTwd(finalPayable)})`;
+      document.getElementById("compactSavedKrw").textContent = formatKrw(totalSaved);
+    }
+
+    function renderBooks() {
+      const container = document.getElementById("booksContainer");
+      const query = currentSearchQuery.trim().toLowerCase();
+      const allBooks = getAllBooks();
+      const isGrid = appState.viewMode === "grid";
+
+      container.innerHTML = "";
+      container.className = isGrid
+        ? "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5"
+        : "space-y-4";
+
+      let visibleCount = 0;
+
+      allBooks.forEach((book, index) => {
+        const st = appState.books[book.id];
+        const { gongTags, shouTags, storyTags } = categorizeBookTags(book);
+        const allCategorized = [...storyTags, ...gongTags, ...shouTags];
+
+        if (query) {
+          const searchableBlob = [
+            book.krTitle,
+            book.zhTitle,
+            book.author,
+            book.publisher,
+            allCategorized.map(t => `${t.kr} ${t.zh}`).join(" "),
+            book.blGuide.background,
+            book.blGuide.keywords,
+            book.blGuide.gong,
+            book.blGuide.shou,
+            book.synopsis.join(" "),
+            st.note
+          ].join(" ").toLowerCase();
+
+          if (!searchableBlob.includes(query)) {
+            return;
+          }
+        }
+
+        visibleCount += 1;
+        const savedBookKrw = Math.max(0, st.originalPrice - st.discountedPrice);
+        const isDiscounted = st.discountPercent > 0 || savedBookKrw > 0;
+        const fallbackSrc = generateFallbackCoverSvg(book.zhTitle);
+        const coverSrc = book.coverUrl || `https://img.ridicdn.net/cover/${book.id}/xxlarge`;
+
+        if (isGrid) {
+          const shelfItem = document.createElement("article");
+          shelfItem.id = `book_item_${book.id}`;
+          shelfItem.className = `group bg-parchment-card rounded-2xl border p-3 sm:p-3.5 transition-all duration-200 flex flex-col justify-between ${
+            st.selected
+              ? "border-parchment-border shadow-editorial hover:shadow-editorial-hover hover:border-editorial-primary/50"
+              : "border-parchment-border/60 opacity-60 bg-parchment-sub/70"
+          }`;
+
+          shelfItem.innerHTML = `
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <span class="font-serif text-xs font-bold tracking-widest text-editorial-primary">
+                  0${index + 1}
+                </span>
+                <div class="flex items-center gap-2">
+                  ${isAdminUnlocked ? `
+                    <button type="button" onclick="openEditTitleModal('${book.id}')" class="px-2 py-0.5 rounded bg-[#E5EEF5] hover:bg-editorial-primary text-editorial-primary hover:text-white border border-[#B9CEDE] text-[10px] font-bold transition" title="編輯書名">改名</button>
+                    <button type="button" onclick="requestDeleteBook('${book.id}')" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-editorial-rose text-editorial-rose hover:text-white border border-rose-200 text-[10px] font-bold transition" title="從書單中刪除此書">刪除</button>
+                  ` : ""}
+                  <label class="inline-flex items-center gap-1 cursor-pointer text-[11px] text-ink-500 hover:text-ink-900" title="勾選計入預算總額">
+                    <input
+                      type="checkbox"
+                      ${st.selected ? "checked" : ""}
+                      onchange="toggleBookSelect('${book.id}')"
+                      class="w-3.5 h-3.5 rounded border-parchment-borderDark text-editorial-primary focus:ring-editorial-primary cursor-pointer"
+                    />
+                    <span>計入</span>
+                  </label>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onclick="openBookDrawer('${book.id}', 'guide')"
+                class="book-cover-frame w-full aspect-[2/2.85] rounded-xl shadow-cover border border-parchment-border bg-parchment-sub block relative group-hover:scale-[1.02] transition-transform duration-200"
+                title="點擊開啟《${book.zhTitle}》人物設定與簡介"
+              >
+                <img
+                  src="${coverSrc}"
+                  onerror="this.onerror=null; this.src='${fallbackSrc}';"
+                  alt="${book.zhTitle} 封面"
+                  loading="lazy"
+                  class="w-full h-full object-cover"
+                />
+                <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink-900/85 via-ink-900/40 to-transparent p-2.5 opacity-0 group-hover:opacity-100 transition-opacity flex items-end justify-between">
+                  <span class="text-[11px] font-bold text-parchment-card">開啟人物與簡介 →</span>
+                </div>
+                ${st.discountPercent > 0 ? `
+                  <span class="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-editorial-rose text-parchment-card text-[10px] font-bold shadow-sm tabular-nums">
+                    -${st.discountPercent}%
+                  </span>
+                ` : ""}
+              </button>
+
+              <div class="mt-3 space-y-1">
+                <button
+                  type="button"
+                  onclick="openBookDrawer('${book.id}', 'guide')"
+                  class="text-left font-serif text-sm sm:text-[15px] font-bold text-ink-900 group-hover:text-editorial-primary transition line-clamp-2 leading-snug"
+                >
+                  ${book.zhTitle}
+                </button>
+                <p class="text-[11px] text-ink-500 truncate">${book.author} · ${book.volumesCount}冊</p>
+              </div>
+            </div>
+
+            <div class="mt-3 pt-2.5 border-t border-parchment-border/80 flex items-baseline justify-between gap-1 text-xs">
+              <span class="font-bold text-editorial-primary tabular-nums">${formatKrw(st.discountedPrice)}</span>
+              <span class="text-[11px] text-ink-500 tabular-nums">${formatTwd(st.discountedPrice)}</span>
+            </div>
+          `;
+
+          container.appendChild(shelfItem);
+        } else {
+          const CORE_TAG_LIMIT = 6;
+          const cardPool = st.tagsExpanded || query ? allCategorized : storyTags;
+          const visibleList = (st.tagsExpanded || query) ? cardPool : cardPool.slice(0, CORE_TAG_LIMIT);
+
+          const tagsHtml = visibleList
+            .map(item => {
+              const isMatched = query && (item.zh.toLowerCase().includes(query) || item.kr.toLowerCase().includes(query));
+              const isGong = item.zh.endsWith("攻");
+              const isShou = item.zh.endsWith("受");
+
+              let badgeStyle = "bg-parchment-sub hover:bg-parchment-border/70 text-ink-700 border border-parchment-border/70";
+              if (isMatched) {
+                badgeStyle = "bg-editorial-primary text-parchment-card shadow-2xs";
+              } else if (isGong) {
+                badgeStyle = "bg-[#E8F0F6] hover:bg-[#D5E4F0] text-[#1B4965] border border-[#C3D6E4]";
+              } else if (isShou) {
+                badgeStyle = "bg-[#F6E9EB] hover:bg-[#EDD6D9] text-[#8E3541] border border-[#E2C2C6]";
+              }
+
+              return `<button
+                type="button"
+                onclick="event.stopPropagation(); filterByTag('${item.zh.replace(/'/g, "\\'")}')"
+                title="韓文原標籤：${item.kr}"
+                class="px-2.5 py-0.5 rounded-full text-[11px] font-medium transition ${badgeStyle}"
+              >${item.zh}</button>`;
+            })
+            .join("");
+
+          const totalAllCount = allCategorized.length;
+          const toggleTagBtnHtml = !query && totalAllCount > visibleList.length
+            ? `<button
+                type="button"
+                onclick="event.stopPropagation(); toggleCardTags('${book.id}')"
+                class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold text-editorial-primary hover:bg-[#E5EEF5] border border-editorial-primary/30 transition"
+              >+ 展開全部 ${totalAllCount} 個標籤（含攻 ${gongTags.length} · 受 ${shouTags.length}）</button>`
+            : (!query && st.tagsExpanded && totalAllCount > CORE_TAG_LIMIT
+              ? `<button
+                  type="button"
+                  onclick="event.stopPropagation(); toggleCardTags('${book.id}')"
+                  class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold text-ink-500 hover:bg-parchment-sub border border-parchment-border transition"
+                >收合標籤</button>`
+              : "");
+
+          const card = document.createElement("article");
+          card.id = `book_item_${book.id}`;
+          card.className = `group bg-parchment-card rounded-2xl border transition-all duration-200 ${
+            st.selected
+              ? "border-parchment-border shadow-editorial hover:shadow-editorial-hover hover:border-parchment-borderDark"
+              : "border-parchment-border/60 opacity-60 bg-parchment-sub/70"
+          }`;
+
+          card.innerHTML = `
+            <div class="p-4 sm:p-6">
+              <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
+                
+                <!-- 左側：勾選框 + 立體書封縮圖 + 雜誌風書籍主資訊 -->
+                <div class="flex items-start gap-3.5 sm:gap-4 flex-1 min-w-0">
+                  <div class="pt-1.5 shrink-0">
+                    <input
+                      type="checkbox"
+                      id="chk_${book.id}"
+                      ${st.selected ? "checked" : ""}
+                      onchange="toggleBookSelect('${book.id}')"
+                      class="w-4 h-4 rounded border-parchment-borderDark text-editorial-primary focus:ring-editorial-primary cursor-pointer"
+                      title="勾選計入預算總額"
+                    />
+                  </div>
+
+                  <!-- 書籍封面圖 -->
+                  <button
+                    type="button"
+                    onclick="openBookDrawer('${book.id}', 'guide')"
+                    class="book-cover-frame w-20 h-28 sm:w-24 sm:h-34 rounded-xl shadow-cover border border-parchment-border shrink-0 bg-parchment-sub group-hover:scale-[1.02] transition-transform duration-200"
+                    title="點擊查看《${book.zhTitle}》BL 指南與攻受專屬標籤"
+                  >
+                    <img
+                      src="${coverSrc}"
+                      onerror="this.onerror=null; this.src='${fallbackSrc}';"
+                      alt="${book.zhTitle} 封面"
+                      loading="lazy"
+                      class="w-full h-full object-cover"
+                    />
+                  </button>
+
+                  <!-- 書籍文字資訊 -->
+                  <div class="flex-1 min-w-0 space-y-2">
+                    <div class="flex flex-wrap items-baseline justify-between gap-2">
+                      <div class="flex flex-wrap items-baseline gap-2">
+                        <span class="font-serif text-xs font-bold tracking-widest text-editorial-primary">
+                          0${index + 1}
+                        </span>
+                        <button
+                          type="button"
+                          onclick="openBookDrawer('${book.id}', 'guide')"
+                          class="text-left font-serif text-lg sm:text-xl font-bold text-ink-900 group-hover:text-editorial-primary transition leading-snug"
+                        >
+                          ${book.zhTitle}
+                        </button>
+                        ${book.isCustom ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-200">已匯入新書</span>` : ""}
+                      </div>
+
+                      ${isAdminUnlocked ? `
+                        <div class="inline-flex items-center gap-1.5 shrink-0">
+                          <button type="button" onclick="openEditTitleModal('${book.id}')" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#E5EEF5] hover:bg-editorial-primary text-editorial-primary hover:text-white border border-[#B9CEDE] text-[11px] font-semibold transition" title="編輯此書的中文／韓文書名"><span>編輯書名</span></button>
+                          <button type="button" onclick="requestDeleteBook('${book.id}')" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 hover:bg-editorial-rose text-editorial-rose hover:text-white border border-rose-200 text-[11px] font-semibold transition" title="從書單中刪除此書籍（需二次確認）"><span>刪除書籍</span></button>
+                        </div>
+                      ` : ""}
+                    </div>
+
+                    <div class="text-xs sm:text-[13px] font-medium text-ink-500">
+                      ${book.krTitle}
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-ink-500">
+                      <span class="text-ink-700 font-medium">${book.author}</span>
+                      <span class="text-parchment-borderDark">•</span>
+                      <span>${book.publisher}</span>
+                      <span class="text-parchment-borderDark">•</span>
+                      <span>${book.volumesText}</span>
+                      ${book.rating ? `<span class="text-parchment-borderDark">•</span><span class="text-editorial-accent font-semibold">${book.rating}</span>` : ""}
+                    </div>
+
+                    <!-- 書籍標籤區 -->
+                    <div class="pt-1 flex flex-wrap items-center gap-1.5">
+                      ${tagsHtml}
+                      ${toggleTagBtnHtml}
+                    </div>
+
+                    <!-- 個人筆記欄 + 閱讀抽屜觸發按鈕 -->
+                    <div class="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div class="flex items-center gap-2 flex-1 max-w-md">
+                        <span class="text-[11px] font-semibold text-ink-400 shrink-0">筆記</span>
+                        <input
+                          type="text"
+                          value="${(st.note || "").replace(/"/g, "&quot;")}"
+                          oninput="updateBookNote('${book.id}', this.value)"
+                          placeholder="寫下購書備忘（如：已有第1卷、必收首選）..."
+                          class="w-full text-xs bg-parchment-sub hover:bg-parchment-header/70 focus:bg-parchment-card border border-parchment-border/60 focus:border-editorial-primary rounded-lg px-2.5 py-1.5 text-ink-700 focus:outline-none transition placeholder:text-ink-400"
+                        />
+                      </div>
+
+                      <div class="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onclick="openBookDrawer('${book.id}', 'guide')"
+                          class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-parchment-sub hover:bg-editorial-primary text-ink-900 hover:text-parchment-card border border-parchment-border text-xs font-semibold transition"
+                        >
+                          <span>攻受設定與簡介</span>
+                          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+                          </svg>
+                        </button>
+
+                        <a
+                          href="${book.url}"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="p-1.5 rounded-full text-ink-500 hover:text-editorial-primary hover:bg-parchment-sub border border-transparent hover:border-parchment-border transition"
+                          title="前往 Ridibooks 商品頁"
+                        >
+                          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path>
+                          </svg>
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 右側：價格與折扣試算模組 -->
+                <div class="bg-parchment-sub rounded-xl p-3.5 border border-parchment-border lg:w-[320px] shrink-0 space-y-2.5">
+                  <div class="flex items-center justify-between gap-2 text-xs">
+                    <label for="orig_${book.id}" class="text-ink-500 font-medium flex items-center gap-1">
+                      全套原價
+                      ${
+                        st.originalPrice !== book.defaultOriginalPrice
+                          ? `<button onclick="resetBookOriginalPrice('${book.id}')" class="text-[11px] text-editorial-primary hover:underline" title="還原為預設原價 ${book.defaultOriginalPrice.toLocaleString()}₩">(還原)</button>`
+                          : ""
+                      }
+                    </label>
+                    <div class="relative flex items-center">
+                      <input
+                        id="orig_${book.id}"
+                        type="number"
+                        min="0"
+                        step="100"
+                        value="${st.originalPrice}"
+                        onchange="onOriginalPriceChange('${book.id}', this.value)"
+                        class="w-28 bg-parchment-card text-ink-700 font-semibold px-2.5 py-1 rounded-lg border border-parchment-border focus:outline-none focus:border-editorial-primary tabular-nums text-right pr-6"
+                      />
+                      <span class="absolute right-2 text-ink-400">₩</span>
+                    </div>
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-2">
+                    <div>
+                      <label for="pct_${book.id}" class="block text-[11px] font-medium text-ink-500 mb-1">
+                        大促折扣 (% OFF)
+                      </label>
+                      <div class="relative flex items-center">
+                        <input
+                          id="pct_${book.id}"
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="1"
+                          value="${st.discountPercent}"
+                          oninput="onDiscountPercentChange('${book.id}', this.value)"
+                          class="w-full bg-parchment-card text-editorial-rose font-bold text-sm px-2.5 py-1.5 rounded-lg border border-parchment-border focus:outline-none focus:border-editorial-rose tabular-nums text-right pr-7"
+                        />
+                        <span class="absolute right-2.5 text-xs font-semibold text-ink-400">%</span>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label for="final_${book.id}" class="block text-[11px] font-medium text-editorial-primary mb-1">
+                        折後實付 (可自填)
+                      </label>
+                      <div class="relative flex items-center">
+                        <input
+                          id="final_${book.id}"
+                          type="number"
+                          min="0"
+                          step="10"
+                          value="${st.discountedPrice}"
+                          oninput="onDiscountedPriceChange('${book.id}', this.value)"
+                          class="w-full bg-parchment-card text-editorial-primary font-bold text-sm px-2.5 py-1.5 rounded-lg border border-[#B9CEDE] focus:outline-none focus:border-editorial-primary tabular-nums text-right pr-6"
+                        />
+                        <span class="absolute right-2 text-xs font-semibold text-ink-400">₩</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="pt-2 border-t border-parchment-border flex items-center justify-between text-xs">
+                    <span class="text-ink-500">
+                      約 <strong id="twd_${book.id}" class="font-serif text-ink-900 font-bold text-sm tabular-nums">${formatTwd(st.discountedPrice)}</strong>
+                    </span>
+                    <span id="saved_${book.id}" class="${
+                      isDiscounted ? "text-editorial-sage font-semibold" : "text-ink-400"
+                    } tabular-nums">
+                      ${isDiscounted ? `省 ${savedBookKrw.toLocaleString()} ₩` : "原價計算"}
+                    </span>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+          `;
+
+          container.appendChild(card);
+        }
+      });
+
+      const statusBar = document.getElementById("filterStatusBar");
+      const statusText = document.getElementById("filterStatusText");
+      if (query) {
+        statusBar.classList.remove("hidden");
+        statusText.textContent = `關鍵字「${currentSearchQuery}」共篩選出 ${visibleCount} / ${allBooks.length} 部符合作品`;
+      } else {
+        statusBar.classList.add("hidden");
+      }
+
+      if (visibleCount === 0) {
+        container.className = "block";
+        container.innerHTML = `
+          <div class="bg-parchment-card rounded-2xl border border-parchment-border p-12 text-center space-y-3">
+            <p class="font-serif text-base text-ink-700 font-semibold">
+              ${allBooks.length === 0 ? "目前書單內沒有任何書籍" : `找不到符合「${currentSearchQuery}」的作品或標籤`}
+            </p>
+            ${allBooks.length === 0
+              ? `<button onclick="resetAllSettings()" class="px-4 py-2 rounded-full bg-ink-900 text-parchment-card text-xs font-semibold hover:bg-ink-700 transition">還原預設書單</button>`
+              : `<button onclick="clearSearch()" class="px-4 py-2 rounded-full bg-ink-900 text-parchment-card text-xs font-semibold hover:bg-ink-700 transition">清除篩選條件</button>`
+            }
+          </div>
+        `;
+      }
+    }
+
+    // ================= 9. 右側滑出閱讀抽屜邏輯 =================
+    function resetCharacterTagsCollapse(bookId) {
+      if (!bookId || !appState.books[bookId]) return;
+      appState.books[bookId].gongTagsExpanded = false;
+      appState.books[bookId].shouTagsExpanded = false;
+    }
+
+    function openBookDrawer(bookId, defaultTab = "guide") {
+      if (activeDrawerBookId && activeDrawerBookId !== bookId) {
+        resetCharacterTagsCollapse(activeDrawerBookId);
+      }
+      resetCharacterTagsCollapse(bookId);
+
+      activeDrawerBookId = bookId;
+      activeDrawerTab = defaultTab;
+      renderDrawerContent();
+
+      const overlay = document.getElementById("bookDrawerOverlay");
+      const backdrop = document.getElementById("drawerBackdrop");
+      const panel = document.getElementById("drawerPanel");
+
+      overlay.classList.remove("hidden");
+      document.body.style.overflow = "hidden";
+
+      requestAnimationFrame(() => {
+        backdrop.classList.remove("opacity-0");
+        panel.classList.remove("translate-x-full");
+      });
+    }
+
+    function closeBookDrawer() {
+      if (activeDrawerBookId) {
+        resetCharacterTagsCollapse(activeDrawerBookId);
+        saveState();
+      }
+
+      const overlay = document.getElementById("bookDrawerOverlay");
+      const backdrop = document.getElementById("drawerBackdrop");
+      const panel = document.getElementById("drawerPanel");
+
+      backdrop.classList.add("opacity-0");
+      panel.classList.add("translate-x-full");
+      document.body.style.overflow = "";
+
+      setTimeout(() => {
+        overlay.classList.add("hidden");
+        activeDrawerBookId = null;
+      }, 320);
+    }
+
+    function switchDrawerTab(tabName) {
+      activeDrawerTab = tabName;
+      renderDrawerContent();
+    }
+
+    function navigateDrawer(step) {
+      if (!activeDrawerBookId) return;
+      const allBooks = getAllBooks();
+      const idx = allBooks.findIndex(b => b.id === activeDrawerBookId);
+      const nextIdx = idx + step;
+      if (nextIdx >= 0 && nextIdx < allBooks.length) {
+        resetCharacterTagsCollapse(activeDrawerBookId);
+        activeDrawerBookId = allBooks[nextIdx].id;
+        resetCharacterTagsCollapse(activeDrawerBookId);
+        renderDrawerContent();
+        document.getElementById("drawerBody").scrollTop = 0;
+      }
+    }
+
+    function toggleRoleTagsInDrawer(bookId, role) {
+      const st = appState.books[bookId];
+      if (!st) return;
+      if (role === "gong") {
+        st.gongTagsExpanded = !st.gongTagsExpanded;
+      } else if (role === "shou") {
+        st.shouTagsExpanded = !st.shouTagsExpanded;
+      }
+      saveState();
+      renderDrawerContent();
+    }
+
+    function renderRoleTagBlock(bookId, role, tags, isExpanded) {
+      if (!tags || tags.length === 0) return "";
+      const LIMIT = 5;
+      const shownTags = isExpanded ? tags : tags.slice(0, LIMIT);
+      const hasMore = tags.length > LIMIT;
+
+      const isGong = role === "gong";
+      const pillClass = isGong
+        ? "bg-[#E8F0F6] hover:bg-editorial-primary text-[#1B4965] hover:text-parchment-card border border-[#C3D6E4]"
+        : "bg-[#F6E9EB] hover:bg-editorial-rose text-[#8E3541] hover:text-parchment-card border border-[#E2C2C6]";
+      const toggleBtnClass = isGong
+        ? "text-editorial-primary hover:bg-[#E5EEF5] border-editorial-primary/30"
+        : "text-editorial-rose hover:bg-[#F5E6E8] border-editorial-rose/30";
+
+      const pillsHtml = shownTags
+        .map(t => `<button
+          type="button"
+          onclick="filterByTag('${t.zh.replace(/'/g, "\\'")}'); closeBookDrawer();"
+          title="韓文原標籤：${t.kr}（點擊篩選同屬性作品）"
+          class="px-2.5 py-0.5 rounded-full text-[11px] font-medium transition ${pillClass}"
+        >${t.zh}</button>`)
+        .join("");
+
+      const toggleBtnHtml = hasMore
+        ? `<button
+            type="button"
+            onclick="toggleRoleTagsInDrawer('${bookId}', '${role}')"
+            class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition ${toggleBtnClass}"
+          >${isExpanded ? "收合屬性" : `+ 展開全部 ${tags.length} 個屬性`}</button>`
+        : "";
+
+      return `
+        <div class="mt-3.5 pt-3 border-t border-parchment-border/70">
+          <div class="text-[10px] font-bold tracking-wider uppercase text-ink-400 mb-2">
+            ${isGong ? "攻專屬屬性標籤" : "受專屬屬性標籤"}（共 ${tags.length} 項）
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            ${pillsHtml}
+            ${toggleBtnHtml}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDrawerContent() {
+      const allBooks = getAllBooks();
+      const idx = allBooks.findIndex(b => b.id === activeDrawerBookId);
+      if (idx === -1) return;
+      const book = allBooks[idx];
+      const st = appState.books[book.id];
+      const { gongTags, shouTags, storyTags } = categorizeBookTags(book);
+      const totalTagsCount = gongTags.length + shouTags.length + storyTags.length;
+
+      const coverEl = document.getElementById("drawerCoverImg");
+      coverEl.src = book.coverUrl || `https://img.ridicdn.net/cover/${book.id}/xxlarge`;
+      coverEl.onerror = () => { coverEl.src = generateFallbackCoverSvg(book.zhTitle); };
+
+      document.getElementById("drawerIndexBadge").textContent = `NO. 0${idx + 1}`;
+      document.getElementById("drawerAuthorPub").textContent = `${book.author} · ${book.publisher}${book.rating ? " · " + book.rating : ""}`;
+      document.getElementById("drawerZhTitle").textContent = book.zhTitle;
+      document.getElementById("drawerKrTitle").textContent = book.krTitle;
+      document.getElementById("drawerRidiLink").href = book.url;
+      document.getElementById("drawerTagCount").textContent = totalTagsCount;
+
+      ["guide", "synopsis", "tags"].forEach(tab => {
+        const btn = document.getElementById(`tabBtn_${tab}`);
+        if (tab === activeDrawerTab) {
+          btn.className = "py-3 text-xs sm:text-sm font-bold border-b-2 border-editorial-primary text-editorial-primary transition";
+        } else {
+          btn.className = "py-3 text-xs sm:text-sm font-medium border-b-2 border-transparent text-ink-500 hover:text-ink-900 transition";
+        }
+      });
+
+      document.getElementById("drawerPrevBtn").disabled = idx === 0;
+      document.getElementById("drawerNextBtn").disabled = idx === allBooks.length - 1;
+      document.getElementById("drawerPageIndicator").textContent = `${idx + 1} / ${allBooks.length}`;
+
+      const body = document.getElementById("drawerBody");
+
+      if (activeDrawerTab === "guide") {
+        const cleanGongBio = cleanCharacterBio(book.blGuide.gong);
+        const cleanShouBio = cleanCharacterBio(book.blGuide.shou);
+
+        const storyPillsHtml = storyTags
+          .map(t => `<button
+            type="button"
+            onclick="filterByTag('${t.zh.replace(/'/g, "\\'")}'); closeBookDrawer();"
+            title="韓文原標籤：${t.kr}"
+            class="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-parchment-sub hover:bg-ink-900 text-ink-700 hover:text-parchment-card border border-parchment-border transition"
+          >${t.zh}</button>`)
+          .join("");
+
+        body.innerHTML = `
+          <div class="bg-parchment-card rounded-2xl border border-parchment-border p-5 space-y-3.5 shadow-2xs">
+            <div>
+              <div class="text-[11px] font-bold tracking-widest uppercase text-ink-400 mb-1">背景與題材</div>
+              <p class="text-sm font-semibold text-ink-900">${book.blGuide.background || "現代物 / BL"}</p>
+            </div>
+            <div class="pt-3 border-t border-parchment-border/70">
+              <div class="text-[11px] font-bold tracking-widest uppercase text-ink-400 mb-2">全書劇情與題材標籤（共 ${storyTags.length} 項）</div>
+              <div class="flex flex-wrap gap-1.5">
+                ${storyPillsHtml}
+              </div>
+            </div>
+          </div>
+
+          <div class="space-y-4">
+            <div class="bg-parchment-card rounded-2xl border-l-4 border-l-editorial-primary border border-parchment-border p-5 shadow-2xs">
+              <div class="flex items-center gap-2 mb-2">
+                <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-[#E5EEF5] text-editorial-primary">攻 (공)</span>
+                <span class="text-xs text-ink-400 font-medium">角色設定與專屬標籤</span>
+              </div>
+              <p class="text-sm text-ink-800 leading-[1.8] tracking-wide">${cleanGongBio || "（尚無補充攻方設定）"}</p>
+              ${renderRoleTagBlock(book.id, "gong", gongTags, st.gongTagsExpanded)}
+            </div>
+
+            <div class="bg-parchment-card rounded-2xl border-l-4 border-l-editorial-rose border border-parchment-border p-5 shadow-2xs">
+              <div class="flex items-center gap-2 mb-2">
+                <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-[#F5E6E8] text-editorial-rose">受 (수)</span>
+                <span class="text-xs text-ink-400 font-medium">角色設定與專屬標籤</span>
+              </div>
+              <p class="text-sm text-ink-800 leading-[1.8] tracking-wide">${cleanShouBio || "（尚無補充受方設定）"}</p>
+              ${renderRoleTagBlock(book.id, "shou", shouTags, st.shouTagsExpanded)}
+            </div>
+          </div>
+
+          ${(book.blGuide.whenToRead || book.blGuide.quote) ? `
+            <div class="bg-parchment-sub rounded-2xl border border-parchment-border p-5 space-y-4">
+              ${book.blGuide.whenToRead ? `
+                <div>
+                  <div class="text-[11px] font-bold tracking-widest uppercase text-ink-500 mb-1">推薦閱讀時機</div>
+                  <p class="text-sm text-ink-800 leading-relaxed">${book.blGuide.whenToRead}</p>
+                </div>
+              ` : ""}
+              ${book.blGuide.quote ? `
+                <blockquote class="${book.blGuide.whenToRead ? "pt-3 border-t border-parchment-border" : ""}">
+                  <div class="text-[11px] font-bold tracking-widest uppercase text-editorial-accent mb-1.5">共鳴名句</div>
+                  <p class="font-serif text-base text-ink-900 font-medium leading-relaxed">
+                    ${book.blGuide.quote}
+                  </p>
+                </blockquote>
+              ` : ""}
+            </div>
+          ` : ""}
+        `;
+      } else if (activeDrawerTab === "synopsis") {
+        const paragraphsHtml = (book.synopsis && book.synopsis.length > 0 ? book.synopsis : ["（尚未填入作品簡介）"])
+          .map(p => {
+            const isNotice = p.startsWith("※");
+            const isDivider = p.startsWith("＊＊＊") || p.startsWith("***");
+            if (isNotice) {
+              return `<div class="bg-[#F3E8D2] border border-[#DEC9A2] rounded-xl p-3.5 text-xs text-[#6E4917] leading-relaxed">${p}</div>`;
+            }
+            if (isDivider) {
+              return `<p class="text-sm text-ink-800 leading-[1.95] pt-2 border-t border-parchment-border">${p}</p>`;
+            }
+            return `<p class="text-sm text-ink-800 leading-[1.95]">${p}</p>`;
+          })
+          .join("");
+
+        body.innerHTML = `
+          <div class="bg-parchment-card rounded-2xl border border-parchment-border p-6 sm:p-7 shadow-2xs space-y-4">
+            <div class="flex items-center justify-between pb-3 border-b border-parchment-border/70">
+              <span class="font-serif text-sm font-bold text-ink-900">作品簡介與正文節錄</span>
+              <span class="text-xs text-ink-400">${book.volumesText}</span>
+            </div>
+            <div class="space-y-4">
+              ${paragraphsHtml}
+            </div>
+          </div>
+        `;
+      } else if (activeDrawerTab === "tags") {
+        const renderTagGroupSection = (title, badgeColor, list, pillHover) => {
+          if (!list.length) return "";
+          const itemsHtml = list.map(t => `
+            <button
+              type="button"
+              onclick="filterByTag('${t.zh.replace(/'/g, "\\'")}'); closeBookDrawer();"
+              class="px-3 py-1.5 rounded-full text-xs font-medium transition inline-flex items-center gap-1.5 bg-parchment-sub ${pillHover} text-ink-800 hover:text-parchment-card border border-parchment-border"
+            >
+              <span class="font-semibold">${t.zh}</span>
+              <span class="opacity-65 text-[10px]">${t.kr}</span>
+            </button>
+          `).join("");
+
+          return `
+            <div class="bg-parchment-card rounded-2xl border border-parchment-border p-5 shadow-2xs space-y-3">
+              <div class="flex items-center justify-between pb-2.5 border-b border-parchment-border/70">
+                <span class="font-serif text-sm font-bold ${badgeColor}">${title}（${list.length}）</span>
+                <span class="text-[11px] text-ink-400">點擊可篩選同類作品</span>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                ${itemsHtml}
+              </div>
+            </div>
+          `;
+        };
+
+        body.innerHTML = `
+          ${renderTagGroupSection("攻 (공) 專屬屬性標籤", "text-editorial-primary", gongTags, "hover:bg-editorial-primary")}
+          ${renderTagGroupSection("受 (수) 專屬屬性標籤", "text-editorial-rose", shouTags, "hover:bg-editorial-rose")}
+          ${renderTagGroupSection("全書題材與劇情標籤", "text-ink-900", storyTags, "hover:bg-ink-900")}
+        `;
+      }
+    }
+
+    // ================= 10. 編輯書名與 JSON 輕量匯入／備份引擎 =================
+    let editingTitleBookId = null;
+    function openEditTitleModal(bookId) {
+      if (!isAdminUnlocked) { openAdminAuthModal(); return; }
+      const book = getAllBooks().find(b => b.id === bookId);
+      if (!book) return;
+      editingTitleBookId = bookId;
+      document.getElementById("editZhTitleInput").value = book.zhTitle || "";
+      document.getElementById("editKrTitleInput").value = book.krTitle || "";
+      document.getElementById("editTitleModal").classList.remove("hidden");
+      setTimeout(() => document.getElementById("editZhTitleInput").focus(), 50);
+    }
+    function closeEditTitleModal() {
+      editingTitleBookId = null;
+      document.getElementById("editTitleModal").classList.add("hidden");
+    }
+    function saveEditedBookTitle(e) {
+      e.preventDefault();
+      if (!editingTitleBookId) return;
+      const newZh = document.getElementById("editZhTitleInput").value.trim();
+      const newKr = document.getElementById("editKrTitleInput").value.trim();
+      if (!newZh) { showToast("主要顯示書名不可為空"); return; }
+      appState.bookTitleOverrides = appState.bookTitleOverrides || {};
+      appState.bookTitleOverrides[editingTitleBookId] = { zhTitle: newZh, krTitle: newKr || newZh };
+      const cIdx = (appState.customBooks || []).findIndex(b => b.id === editingTitleBookId);
+      if (cIdx !== -1) { appState.customBooks[cIdx].zhTitle = newZh; appState.customBooks[cIdx].krTitle = newKr || newZh; }
+      saveState(); populateQuickJumpSelect(); renderBooks();
+      if (activeDrawerBookId === editingTitleBookId) renderDrawerContent();
+      closeEditTitleModal();
+      showToast(`已更新書名為《${newZh}》`);
+    }
+
+    function syncApiKeyUI() {
+      // 保留相容空函式，避免舊呼叫報錯
+    }
+
+    function openAddBookModal() {
+      if (!isAdminUnlocked) {
+        openAdminAuthModal();
+        return;
+      }
+      document.getElementById("addBookModal").classList.remove("hidden");
+      setTimeout(() => document.getElementById("jsonPasteInput").focus(), 50);
+    }
+
+    function closeAddBookModal() {
+      document.getElementById("addBookModal").classList.add("hidden");
+    }
+
+    function updateJsonPreviewStatus(htmlMsg) {
+      const el = document.getElementById("jsonImportStatus");
+      if (el) {
+        el.innerHTML = htmlMsg || "貼上 JSON 或選取檔案後，系統會自動檢查格式並顯示預覽。";
+      }
+    }
+
+    function cleanJsonInputString(raw) {
+      return (raw || "")
+        .trim()
+        .replace(/^```json\s*/i, "")
+        .replace(/^```\s*/i, "")
+        .replace(/```\s*$/i, "")
+        .trim();
+    }
+
+    function previewPastedJson(rawText) {
+      const cleaned = cleanJsonInputString(rawText);
+      if (!cleaned) {
+        updateJsonPreviewStatus("");
+        return;
+      }
+      try {
+        const parsed = JSON.parse(cleaned);
+        if (parsed && parsed.backupType === "ridibooks_full_wishlist" && Array.isArray(parsed.customBooks)) {
+          updateJsonPreviewStatus(`<span class="text-editorial-primary">✓ 偵測到「完整書單備份檔」（內含 ${parsed.customBooks.length} 本自訂新書），按下確認即可還原。</span>`);
+          return;
+        }
+        const booksList = Array.isArray(parsed) ? parsed : [parsed];
+        if (!booksList.length || (!booksList[0].krTitle && !booksList[0].zhTitle && !booksList[0].title)) {
+          updateJsonPreviewStatus(`<span class="text-editorial-rose">⚠️ JSON 格式缺少書名欄位（zhTitle / krTitle）。</span>`);
+          return;
+        }
+        const titles = booksList.map(b => `《${b.zhTitle || b.title_zh || b.krTitle || b.title}》`).join("、");
+        const tagCount = Array.isArray(booksList[0].hashtags) ? booksList[0].hashtags.length : (Array.isArray(booksList[0].tags) ? booksList[0].tags.length : 0);
+        updateJsonPreviewStatus(`<span class="text-editorial-sage">✓ 格式正確！準備匯入 ${booksList.length} 部作品：${titles}（含 ${tagCount} 個標籤）。</span>`);
+      } catch (err) {
+        updateJsonPreviewStatus(`<span class="text-editorial-rose">⚠️ JSON 語法尚未完整或有誤：${err.message}</span>`);
+      }
+    }
+
+    function handleJsonDragOver(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      const zone = document.getElementById("jsonDropZone");
+      zone.classList.add("border-editorial-primary", "bg-[#E5EEF5]");
+    }
+
+    function handleJsonDragLeave(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      const zone = document.getElementById("jsonDropZone");
+      zone.classList.remove("border-editorial-primary", "bg-[#E5EEF5]");
+    }
+
+    function handleJsonDrop(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      handleJsonDragLeave(e);
+      const files = e.dataTransfer?.files;
+      if (files && files.length > 0) {
+        readJsonFileObject(files[0]);
+      }
+    }
+
+    function handleJsonFileSelect(e) {
+      const files = e.target?.files;
+      if (files && files.length > 0) {
+        readJsonFileObject(files[0]);
+      }
+      e.target.value = "";
+    }
+
+    function readJsonFileObject(file) {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const content = ev.target?.result || "";
+        const pasteBox = document.getElementById("jsonPasteInput");
+        pasteBox.value = content;
+        previewPastedJson(content);
+      };
+      reader.onerror = () => {
+        showToast("讀取 JSON 檔案失敗，請重試");
+      };
+      reader.readAsText(file, "UTF-8");
+    }
+
+    function fillSampleJsonTemplate() {
+      const sample = {
+        id: "3822011353",
+        krTitle: "최근 X-세대의 문제적♥",
+        zhTitle: "最近 X-世代的問題♥",
+        author: "맥박 (Maekbak)",
+        publisher: "딥블렌드",
+        volumesCount: 4,
+        originalPrice: 12700,
+        discountPercent: 0,
+        rating: "★ 4.9 (1,341人評分)",
+        hashtags: ["#구원", "#현대물", "#시대물", "#천재공", "#외유내강수"],
+        tagTranslations: {
+          "#천재공": "#天才攻",
+          "#외유내강수": "#外柔內剛受"
+        },
+        blGuide: {
+          background: "現代物 · 90年代時代背景",
+          gong: "攻方角色設定...",
+          shou: "受方角色設定...",
+          whenToRead: "推薦閱讀時機...",
+          quote: "共鳴名句..."
+        },
+        synopsis: [
+          "作品簡介段落..."
+        ]
+      };
+      const str = JSON.stringify(sample, null, 2);
+      document.getElementById("jsonPasteInput").value = str;
+      previewPastedJson(str);
+    }
+
+    function normalizeImportedBook(rawObj) {
+      const rawUrl = (rawObj.url || "").trim();
+      const idFromUrl = (rawUrl.match(/books\/(\d+)/) || [])[1];
+      const bookId = String(rawObj.id || idFromUrl || `custom_${Date.now()}_${Math.floor(Math.random() * 1000)}`).trim();
+
+      const krTitle = (rawObj.krTitle || rawObj.title || rawObj.zhTitle || rawObj.title_zh || "未命名作品").trim();
+      const zhTitle = (rawObj.zhTitle || rawObj.title_zh || krTitle).trim();
+      const author = (rawObj.author || "未知作者").trim();
+      const publisher = (rawObj.publisher || "Ridibooks").trim();
+      const volCount = Math.max(1, Number(rawObj.volumesCount || rawObj.volumes) || 1);
+      const origPrice = Math.max(0, Number(rawObj.originalPrice ?? rawObj.price) || 0);
+      const discPct = Math.max(0, Math.min(100, Number(rawObj.discountPercent) || 0));
+
+      let rating = "";
+      if (typeof rawObj.rating === "number") {
+        const rc = rawObj.rating_count ? ` (${Number(rawObj.rating_count).toLocaleString()}人評分)` : "";
+        rating = `★ ${rawObj.rating}${rc}`;
+      } else if (typeof rawObj.rating === "string") {
+        rating = rawObj.rating.trim();
+      }
+
+      // 儲存 AI 提供的繁中標籤翻譯對照表
+      if (rawObj.tagTranslations && typeof rawObj.tagTranslations === "object") {
+        appState.customTagMap = appState.customTagMap || {};
+        Object.entries(rawObj.tagTranslations).forEach(([k, v]) => {
+          if (k && v) {
+            const normK = k.startsWith("#") ? k.trim() : `#${k.trim()}`;
+            const normV = v.startsWith("#") ? v.trim() : `#${v.trim()}`;
+            appState.customTagMap[normK] = normV;
+          }
+        });
+      }
+
+      const rawTagArr = Array.isArray(rawObj.hashtags) ? rawObj.hashtags : (Array.isArray(rawObj.tags) ? rawObj.tags : []);
+      const hashtags = rawTagArr
+        .map(t => String(t).trim())
+        .filter(Boolean)
+        .map(t => (t.startsWith("#") ? t : `#${t}`))
+        .filter(t => t.length > 1 && !isPlatformNoiseTag(t));
+
+      const guideIn = rawObj.blGuide && typeof rawObj.blGuide === "object" ? rawObj.blGuide : {};
+      const background = (guideIn.background || rawObj.background || hashtags.slice(0, 3).map(t => translateTag(t).replace("#", "")).join(" · ")).trim();
+      const gong = (guideIn.gong || rawObj.gong || "").trim();
+      const shou = (guideIn.shou || rawObj.shou || "").trim();
+      const whenToRead = (guideIn.whenToRead || rawObj.whenToRead || "").trim();
+      const quote = (guideIn.quote || rawObj.quote || "").trim();
+
+      let synopsis = ["（已匯入作品）"];
+      if (Array.isArray(rawObj.synopsis) && rawObj.synopsis.length > 0) {
+        synopsis = rawObj.synopsis.map(s => String(s).trim()).filter(Boolean);
+      } else if (typeof rawObj.synopsis === "string" && rawObj.synopsis.trim()) {
+        synopsis = rawObj.synopsis.split(/\n/).map(s => s.trim()).filter(Boolean);
+      }
+
+      const isNumericId = /^\d+$/.test(bookId);
+      const url = rawUrl || (isNumericId ? `https://ridibooks.com/books/${bookId}` : "#");
+      const coverUrl = (rawObj.coverUrl || "").trim() || (isNumericId ? `https://img.ridicdn.net/cover/${bookId}/xxlarge` : "");
+
+      return {
+        id: bookId,
+        isCustom: true,
+        url,
+        coverUrl,
+        krTitle,
+        zhTitle,
+        author,
+        publisher,
+        volumesCount: volCount,
+        volumesText: rawObj.volumesText || `全 ${volCount} 冊`,
+        rating,
+        defaultOriginalPrice: origPrice,
+        defaultDiscountPercent: discPct,
+        hashtags: hashtags.length ? hashtags : ["#현대물"],
+        blGuide: {
+          background,
+          keywords: hashtags.map(t => translateTag(t).replace("#", "")).join(" · "),
+          gong,
+          shou,
+          whenToRead,
+          quote
+        },
+        synopsis
+      };
+    }
+
+    function confirmImportJson() {
+      const cleaned = cleanJsonInputString(document.getElementById("jsonPasteInput").value);
+      if (!cleaned) {
+        showToast("請先貼上 JSON 程式碼或拖曳 .json 檔案");
+        return;
+      }
+
+      let parsed;
+      try {
+        parsed = JSON.parse(cleaned);
+      } catch (err) {
+        showToast("JSON 格式錯誤，請檢查括號或逗號是否完整");
+        return;
+      }
+
+      // 情況一：還原完整書單備份
+      if (parsed && parsed.backupType === "ridibooks_full_wishlist" && Array.isArray(parsed.customBooks)) {
+        appState.customBooks = parsed.customBooks;
+        appState.deletedDefaultIds = Array.isArray(parsed.deletedDefaultIds) ? parsed.deletedDefaultIds : [];
+        appState.bookTitleOverrides = parsed.bookTitleOverrides || {};
+        appState.customTagMap = { ...(appState.customTagMap || {}), ...(parsed.customTagMap || {}) };
+        if (parsed.books && typeof parsed.books === "object") {
+          appState.books = { ...appState.books, ...parsed.books };
+        }
+        if (typeof parsed.exchangeRate === "number") appState.exchangeRate = parsed.exchangeRate;
+        if (typeof parsed.extraCoupon === "number") appState.extraCoupon = parsed.extraCoupon;
+
+        saveState();
+        populateQuickJumpSelect();
+        updateDashboardTotals();
+        renderBooks();
+        closeAddBookModal();
+        document.getElementById("jsonPasteInput").value = "";
+        updateJsonPreviewStatus("");
+        showToast(`已成功還原完整書單備份（共 ${getAllBooks().length} 部作品）`);
+        return;
+      }
+
+      // 情況二：匯入單本或多本書籍 JSON（若書號已存在則更新覆蓋）
+      const rawList = Array.isArray(parsed) ? parsed : [parsed];
+      let addedCount = 0;
+      let updatedCount = 0;
+      let lastTitle = "";
+
+      rawList.forEach(item => {
+        if (!item || typeof item !== "object") return;
+        const bookObj = normalizeImportedBook(item);
+        lastTitle = bookObj.zhTitle;
+
+        appState.deletedDefaultIds = (appState.deletedDefaultIds || []).filter(id => id !== bookObj.id);
+        const existingCustomIdx = (appState.customBooks || []).findIndex(b => b.id === bookObj.id);
+        const existingDefaultIdx = DEFAULT_BOOKS_DATA.findIndex(b => b.id === bookObj.id);
+
+        if (existingCustomIdx !== -1) {
+          appState.customBooks[existingCustomIdx] = bookObj;
+          updatedCount += 1;
+        } else if (existingDefaultIdx !== -1) {
+          DEFAULT_BOOKS_DATA[existingDefaultIdx] = bookObj;
+          updatedCount += 1;
+        } else {
+          appState.customBooks.push(bookObj);
+          addedCount += 1;
+        }
+
+        const prevState = appState.books[bookObj.id];
+        appState.books[bookObj.id] = {
+          selected: prevState ? prevState.selected : true,
+          originalPrice: bookObj.defaultOriginalPrice,
+          discountPercent: bookObj.defaultDiscountPercent,
+          discountedPrice: Math.round((bookObj.defaultOriginalPrice * (100 - bookObj.defaultDiscountPercent)) / 100),
+          note: prevState ? prevState.note : "",
+          tagsExpanded: false,
+          gongTagsExpanded: false,
+          shouTagsExpanded: false
+        };
+      });
+
+      saveState();
+      populateQuickJumpSelect();
+      updateDashboardTotals();
+      renderBooks();
+      closeAddBookModal();
+      document.getElementById("jsonPasteInput").value = "";
+      updateJsonPreviewStatus("");
+
+      if (addedCount + updatedCount === 1) {
+        showToast(updatedCount > 0 ? `已更新《${lastTitle}》的完整資料與標籤` : `已成功匯入《${lastTitle}》並加入書單`);
+      } else {
+        showToast(`已匯入 ${addedCount} 本新書、更新 ${updatedCount} 本書籍`);
+      }
+    }
+
+    function exportFullBackupJson() {
+      const backupPayload = {
+        backupType: "ridibooks_full_wishlist",
+        exportedAt: new Date().toISOString(),
+        exchangeRate: appState.exchangeRate,
+        extraCoupon: appState.extraCoupon,
+        customTagMap: appState.customTagMap || {},
+        bookTitleOverrides: appState.bookTitleOverrides || {},
+        deletedDefaultIds: appState.deletedDefaultIds || [],
+        customBooks: appState.customBooks || [],
+        books: appState.books || {}
+      };
+      const blob = new Blob([JSON.stringify(backupPayload, null, 2)], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `ridibooks-wishlist-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast("已下載完整書單 JSON 備份檔");
+    }
+
+    // ================= 11. 互動事件處理 =================
+    function toggleBookSelect(bookId) {
+      appState.books[bookId].selected = !appState.books[bookId].selected;
+      saveState();
+      updateDashboardTotals();
+      renderBooks();
+    }
+
+    function toggleSelectAll() {
+      const allBooks = getAllBooks();
+      const allSelected = allBooks.every(b => appState.books[b.id].selected);
+      const targetState = !allSelected;
+      allBooks.forEach(b => {
+        appState.books[b.id].selected = targetState;
+      });
+      saveState();
+      updateDashboardTotals();
+      renderBooks();
+      showToast(targetState ? `已全選所有 ${allBooks.length} 部作品` : "已取消全選");
+    }
+
+    function toggleCardTags(bookId) {
+      const willExpand = !appState.books[bookId].tagsExpanded;
+      getAllBooks().forEach(b => {
+        if (appState.books[b.id]) {
+          appState.books[b.id].tagsExpanded = (b.id === bookId) ? willExpand : false;
+        }
+      });
+      saveState();
+      renderBooks();
+    }
+
+    function onOriginalPriceChange(bookId, val) {
+      const orig = Math.max(0, Number(val) || 0);
+      const st = appState.books[bookId];
+      st.originalPrice = orig;
+      st.discountedPrice = Math.round((orig * (100 - st.discountPercent)) / 100);
+      saveState();
+      updateDashboardTotals();
+      renderBooks();
+    }
+
+    function resetBookOriginalPrice(bookId) {
+      const book = getAllBooks().find(b => b.id === bookId);
+      if (!book) return;
+      onOriginalPriceChange(bookId, book.defaultOriginalPrice);
+      showToast(`已還原《${book.zhTitle}》預設原價`);
+    }
+
+    function onDiscountPercentChange(bookId, val) {
+      let pct = parseFloat(val);
+      if (isNaN(pct)) pct = 0;
+      pct = Math.max(0, Math.min(100, pct));
+
+      const st = appState.books[bookId];
+      st.discountPercent = pct;
+      st.discountedPrice = Math.round((st.originalPrice * (100 - pct)) / 100);
+
+      const finalInput = document.getElementById(`final_${bookId}`);
+      if (finalInput) finalInput.value = st.discountedPrice;
+
+      refreshSingleBookDisplay(bookId);
+      saveState();
+      updateDashboardTotals();
+    }
+
+    function onDiscountedPriceChange(bookId, val) {
+      let finalPrice = parseFloat(val);
+      if (isNaN(finalPrice)) finalPrice = 0;
+      finalPrice = Math.max(0, finalPrice);
+
+      const st = appState.books[bookId];
+      st.discountedPrice = finalPrice;
+
+      if (st.originalPrice > 0) {
+        const calcPct = ((st.originalPrice - finalPrice) / st.originalPrice) * 100;
+        st.discountPercent = Math.max(0, Math.round(calcPct * 10) / 10);
+      } else {
+        st.discountPercent = 0;
+      }
+
+      const pctInput = document.getElementById(`pct_${bookId}`);
+      if (pctInput) pctInput.value = st.discountPercent;
+
+      refreshSingleBookDisplay(bookId);
+      saveState();
+      updateDashboardTotals();
+    }
+
+    function refreshSingleBookDisplay(bookId) {
+      const st = appState.books[bookId];
+      const savedKrw = Math.max(0, st.originalPrice - st.discountedPrice);
+      const isDiscounted = st.discountPercent > 0 || savedKrw > 0;
+
+      const twdEl = document.getElementById(`twd_${bookId}`);
+      const savedEl = document.getElementById(`saved_${bookId}`);
+      if (twdEl) twdEl.textContent = formatTwd(st.discountedPrice);
+      if (savedEl) {
+        savedEl.textContent = isDiscounted ? `省 ${savedKrw.toLocaleString()} ₩` : "原價計算";
+        savedEl.className = `${isDiscounted ? "text-editorial-sage font-semibold" : "text-ink-400"} tabular-nums`;
+      }
+    }
+
+    function applyGlobalDiscount(pct) {
+      getAllBooks().forEach(book => {
+        const st = appState.books[book.id];
+        st.discountPercent = pct;
+        st.discountedPrice = Math.round((st.originalPrice * (100 - pct)) / 100);
+      });
+      saveState();
+      updateDashboardTotals();
+      renderBooks();
+      showToast(pct === 0 ? "已將全部作品重設為 0% 折扣（原價）" : `已套用全站 ${pct}% OFF 試算`);
+    }
+
+    function updateBookNote(bookId, text) {
+      appState.books[bookId].note = text;
+      saveState();
+    }
+
+    function filterByTag(tag) {
+      currentSearchQuery = tag;
+      const searchInput = document.getElementById("searchInput");
+      const clearBtn = document.getElementById("clearSearchBtn");
+      searchInput.value = tag;
+      clearBtn.classList.remove("hidden");
+      renderBooks();
+    }
+
+    function clearSearch() {
+      currentSearchQuery = "";
+      const searchInput = document.getElementById("searchInput");
+      const clearBtn = document.getElementById("clearSearchBtn");
+      searchInput.value = "";
+      clearBtn.classList.add("hidden");
+      renderBooks();
+    }
+
+    function resetAllSettings() {
+      const keptPwd = appState.adminPassword || DEFAULT_ADMIN_PWD;
+      const keptCompact = appState.headerCompact;
+      const keptApiKey = appState.geminiApiKey || "";
+      appState = createDefaultState();
+      appState.adminPassword = keptPwd;
+      appState.headerCompact = keptCompact;
+      appState.geminiApiKey = keptApiKey;
+      document.getElementById("exchangeRateInput").value = appState.exchangeRate;
+      document.getElementById("extraCouponInput").value = "";
+      saveState();
+      populateQuickJumpSelect();
+      updateViewToggleButtons();
+      updateDashboardTotals();
+      renderBooks();
+      showToast("已還原為 Ridibooks 初始定價與預設書單");
+    }
+
+    function copySummaryToClipboard() {
+      let lines = ["【Ridibooks 年末大促購書預算試算清單】\n"];
+      let totalOrig = 0;
+      let totalDisc = 0;
+      let count = 0;
+
+      getAllBooks().forEach(book => {
+        const st = appState.books[book.id];
+        if (!st || !st.selected) return;
+        count += 1;
+        totalOrig += st.originalPrice;
+        totalDisc += st.discountedPrice;
+        const noteStr = st.note ? `（筆記：${st.note}）` : "";
+        lines.push(
+          `${count}. 《${book.zhTitle}》 / ${book.krTitle}\n` +
+          `   - 原價：${st.originalPrice.toLocaleString()} ₩ → 折後：${st.discountedPrice.toLocaleString()} ₩（${st.discountPercent}% OFF，約 ${formatTwd(st.discountedPrice)}）${noteStr}`
+        );
+      });
+
+      const coupon = Math.max(0, Number(appState.extraCoupon) || 0);
+      const finalPay = Math.max(0, totalDisc - coupon);
+      const saved = Math.max(0, totalOrig - finalPay);
+
+      lines.push("\n----------------------------------------");
+      lines.push(`預計購買：${count} 部作品`);
+      lines.push(`原價總計：${totalOrig.toLocaleString()} ₩（約 ${formatTwd(totalOrig)}）`);
+      if (coupon > 0) {
+        lines.push(`額外折價券／點數折抵：- ${coupon.toLocaleString()} ₩`);
+      }
+      lines.push(`折後預估實付：${finalPay.toLocaleString()} ₩（約 ${formatTwd(finalPay)}）`);
+      lines.push(`總計省下：${saved.toLocaleString()} ₩（約省 ${formatTwd(saved)}，匯率 ${appState.exchangeRate}）`);
+
+      const textToCopy = lines.join("\n");
+      const tempArea = document.createElement("textarea");
+      tempArea.value = textToCopy;
+      document.body.appendChild(tempArea);
+      tempArea.select();
+      try {
+        document.execCommand("copy");
+        showToast("已將完整試算清單複製到剪貼簿");
+      } catch (err) {
+        showToast("複製失敗，請手動選取複製");
+      }
+      document.body.removeChild(tempArea);
+    }
+
+    // ================= 12. 初始化與事件綁定 =================
+    window.addEventListener("DOMContentLoaded", () => {
+      const rateInput = document.getElementById("exchangeRateInput");
+      const couponInput = document.getElementById("extraCouponInput");
+      const searchInput = document.getElementById("searchInput");
+      const clearBtn = document.getElementById("clearSearchBtn");
+      const backToTopBtn = document.getElementById("backToTopBtn");
+
+      rateInput.value = appState.exchangeRate;
+      if (appState.extraCoupon > 0) {
+        couponInput.value = appState.extraCoupon;
+      }
+
+      rateInput.addEventListener("input", (e) => {
+        const r = parseFloat(e.target.value);
+        if (!isNaN(r) && r > 0) {
+          appState.exchangeRate = r;
+          saveState();
+          updateDashboardTotals();
+          renderBooks();
+        }
+      });
+
+      couponInput.addEventListener("input", (e) => {
+        const c = parseFloat(e.target.value);
+        appState.extraCoupon = !isNaN(c) && c >= 0 ? c : 0;
+        saveState();
+        updateDashboardTotals();
+      });
+
+      searchInput.addEventListener("input", (e) => {
+        currentSearchQuery = e.target.value;
+        if (currentSearchQuery) {
+          clearBtn.classList.remove("hidden");
+        } else {
+          clearBtn.classList.add("hidden");
+        }
+        renderBooks();
+      });
+
+      window.addEventListener("scroll", () => {
+        if (window.scrollY > 360) {
+          backToTopBtn.classList.remove("hidden");
+          backToTopBtn.classList.add("inline-flex");
+        } else {
+          backToTopBtn.classList.add("hidden");
+          backToTopBtn.classList.remove("inline-flex");
+        }
+      });
+
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          if (activeDrawerBookId) closeBookDrawer();
+          closeAddBookModal();
+          closeAdminAuthModal();
+          closeDeleteConfirmModal();
+          closeEditTitleModal();
+        }
+      });
+
+      syncApiKeyUI();
+      applyHeaderCompactState();
+      refreshAdminUI();
+      populateQuickJumpSelect();
+      updateViewToggleButtons();
+      updateDashboardTotals();
+      renderBooks();
+    });
+  </script>
+</body>
+</html>
