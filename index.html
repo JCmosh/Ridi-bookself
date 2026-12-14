@@ -182,6 +182,20 @@
               />
             </div>
 
+            <!-- 已封存書庫按鈕 -->
+            <button
+              id="archiveDrawerTriggerBtn"
+              onclick="openArchiveDrawer()"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-parchment-card hover:bg-parchment-sub text-ink-700 border border-parchment-border text-xs font-semibold transition"
+              title="查看並管理已封存（隱藏）的書籍，可隨時一鍵還原回主書單"
+            >
+              <svg class="w-3.5 h-3.5 text-editorial-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"></path>
+              </svg>
+              <span>封存庫</span>
+              <span id="archiveCountBadge" class="px-1.5 py-0.2 rounded-full bg-parchment-sub text-ink-700 border border-parchment-border text-[10px] font-bold tabular-nums">0</span>
+            </button>
+
             <!-- 匯出書單備份 (.json) -->
             <button
               onclick="exportFullBackupJson()"
@@ -210,7 +224,7 @@
             <button
               onclick="resetAllSettings()"
               class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-parchment-card hover:bg-rose-100/70 text-ink-500 hover:text-editorial-rose border border-parchment-border text-xs font-medium transition"
-              title="還原所有原價、折扣與預設書單"
+              title="保留所有書單與筆記，僅將折扣清零、折價券歸零並還原匯入時原價"
             >
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
@@ -224,7 +238,7 @@
         <div id="adminBanner" class="hidden px-3.5 py-2 rounded-xl bg-amber-100/85 border border-amber-300/80 flex items-center justify-between text-xs text-amber-950">
           <div class="flex items-center gap-2 font-medium">
             <span class="w-2 h-2 rounded-full bg-amber-600 animate-pulse"></span>
-            <span>管理員編輯模式已解鎖：可「匯入 JSON 新書」（貼上 JSON 或拖曳 .json 檔）、點擊「編輯書名」修改書名，或刪除書籍。</span>
+            <span>管理員編輯模式已解鎖：可「匯入 JSON 新書」、使用「↑ / ↓」或點擊序號調整書籍排序、「編輯書名」或刪除書籍。</span>
           </div>
           <button onclick="lockAdminMode()" class="font-bold underline hover:text-editorial-rose shrink-0 ml-3">
             鎖定編輯
@@ -235,7 +249,7 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div class="bg-parchment-card rounded-2xl px-3.5 py-2.5 border border-parchment-border flex flex-col justify-between">
             <div class="flex items-center justify-between">
-              <span class="text-[11px] font-semibold tracking-wider text-ink-500">選購清單</span>
+              <span class="text-[11px] font-semibold tracking-wider text-ink-500">待購試算</span>
               <button onclick="toggleSelectAll()" id="selectAllBtn" class="text-[11px] font-semibold text-editorial-primary hover:underline">
                 全不選
               </button>
@@ -243,6 +257,9 @@
             <div class="mt-1 flex items-baseline gap-2">
               <span id="statSelectedBooks" class="font-serif text-lg sm:text-xl font-bold text-ink-900 tabular-nums">7 / 7 部</span>
               <span id="statSelectedVolumes" class="text-xs text-ink-500 tabular-nums">(共 45 冊)</span>
+            </div>
+            <div id="statOwnershipSummary" class="mt-1 text-[10px] font-semibold text-editorial-sage tabular-nums">
+              已全購 0 部 · 部分已購 0 部
             </div>
           </div>
 
@@ -291,6 +308,13 @@
           <span class="hidden sm:inline text-editorial-sage font-semibold tabular-nums">
             · 省 <span id="compactSavedKrw">2,570 ₩</span>
           </span>
+          <span class="text-parchment-borderDark">|</span>
+          <button
+            onclick="openArchiveDrawer()"
+            class="inline-flex items-center gap-1 text-editorial-accent hover:underline font-bold"
+          >
+            <span>封存庫 (<span id="compactArchiveCount">0</span>)</span>
+          </button>
         </div>
       </div>
 
@@ -411,6 +435,37 @@
             </svg>
             <span>書庫封面牆</span>
           </button>
+        </div>
+      </div>
+
+      <!-- 購入狀態快速篩選列 -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-parchment-border/60">
+        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="購入狀態篩選">
+          <span class="text-xs font-semibold text-ink-600 mr-1">收藏進度篩選：</span>
+          <button
+            type="button"
+            id="ownFilter_all"
+            onclick="setOwnershipFilter('all')"
+            class="px-3 py-1 rounded-full text-xs font-bold transition bg-ink-900 text-parchment-card"
+          >全部 (<span id="countFilterAll">0</span>)</button>
+          <button
+            type="button"
+            id="ownFilter_tobuy"
+            onclick="setOwnershipFilter('tobuy')"
+            class="px-3 py-1 rounded-full text-xs font-medium transition bg-parchment-sub hover:bg-parchment-border/70 text-ink-700 border border-parchment-border"
+          >待購／待補 (<span id="countFilterTobuy">0</span>)</button>
+          <button
+            type="button"
+            id="ownFilter_partial"
+            onclick="setOwnershipFilter('partial')"
+            class="px-3 py-1 rounded-full text-xs font-medium transition bg-parchment-sub hover:bg-amber-100/70 text-amber-900 border border-parchment-border"
+          >部分已購 (<span id="countFilterPartial">0</span>)</button>
+          <button
+            type="button"
+            id="ownFilter_owned"
+            onclick="setOwnershipFilter('owned')"
+            class="px-3 py-1 rounded-full text-xs font-medium transition bg-parchment-sub hover:bg-emerald-100/70 text-editorial-sage border border-parchment-border"
+          >✓ 全套已購入 (<span id="countFilterOwned">0</span>)</button>
         </div>
       </div>
 
@@ -756,6 +811,46 @@
         </button>
       </div>
     </div>
+  </div>
+
+
+  <!-- ================= 已封存書籍抽屜 (Archived Books Drawer) ================= -->
+  <div id="archiveDrawerOverlay" class="fixed inset-0 z-50 hidden">
+    <div
+      id="archiveBackdrop"
+      onclick="closeArchiveDrawer()"
+      class="drawer-backdrop fixed inset-0 bg-ink-900/45 backdrop-blur-[2px] opacity-0"
+    ></div>
+
+    <aside
+      id="archivePanel"
+      class="drawer-panel fixed inset-y-0 right-0 w-full max-w-xl bg-parchment-bg shadow-drawer flex flex-col transform translate-x-full border-l border-parchment-border"
+      aria-modal="true"
+      role="dialog"
+    >
+      <div class="bg-parchment-card px-5 sm:px-7 py-4 border-b border-parchment-border flex items-center justify-between gap-4 shrink-0">
+        <div>
+          <span class="text-[10px] font-bold tracking-widest uppercase text-editorial-accent">ARCHIVED SHELF</span>
+          <h2 class="font-serif text-lg sm:text-xl font-bold text-ink-900">
+            已封存書庫（<span id="archiveDrawerTotalCount">0</span> 部）
+          </h2>
+          <p class="text-xs text-ink-500 mt-0.5">
+            封存的書籍不會出現在主清單，也不會計入預算總額；資料完整保留於雲端，隨時可一鍵恢復上架。
+          </p>
+        </div>
+        <button
+          onclick="closeArchiveDrawer()"
+          class="w-8 h-8 rounded-full bg-parchment-sub hover:bg-ink-900 text-ink-700 hover:text-parchment-card border border-parchment-border flex items-center justify-center transition shrink-0"
+          title="關閉封存書庫 (ESC)"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+
+      <div id="archiveDrawerBody" class="flex-1 overflow-y-auto px-5 sm:px-7 py-5 space-y-3"></div>
+    </aside>
   </div>
 
   <!-- Firebase 雲端即時同步模組 -->
@@ -1385,6 +1480,9 @@
           discountPercent: book.defaultDiscountPercent,
           discountedPrice: discountedPrice,
           note: "",
+          archived: false,
+          purchaseStatus: "unbought",
+          ownedVolumes: 0,
           tagsExpanded: false,
           gongTagsExpanded: false,
           shouTagsExpanded: false
@@ -1400,6 +1498,7 @@
         customTagMap: {},
         bookTitleOverrides: {},
         deletedDefaultIds: [],
+        bookOrder: DEFAULT_BOOKS_DATA.map(b => b.id),
         customBooks: [],
         books: booksState
       };
@@ -1424,11 +1523,17 @@
             discountPercent: dp,
             discountedPrice: Math.round((op * (100 - dp)) / 100),
             note: "",
+            archived: false,
+            purchaseStatus: "unbought",
+            ownedVolumes: 0,
             tagsExpanded: false,
             gongTagsExpanded: false,
             shouTagsExpanded: false
           };
         } else {
+          books[b.id].archived = Boolean(books[b.id].archived);
+          books[b.id].purchaseStatus = ["unbought", "partial", "owned"].includes(books[b.id].purchaseStatus) ? books[b.id].purchaseStatus : "unbought";
+          books[b.id].ownedVolumes = Math.max(0, Number(books[b.id].ownedVolumes) || 0);
           books[b.id].tagsExpanded = Boolean(books[b.id].tagsExpanded);
           books[b.id].gongTagsExpanded = Boolean(books[b.id].gongTagsExpanded);
           books[b.id].shouTagsExpanded = Boolean(books[b.id].shouTagsExpanded);
@@ -1445,6 +1550,7 @@
         customTagMap: raw.customTagMap && typeof raw.customTagMap === "object" ? raw.customTagMap : {},
         bookTitleOverrides: raw.bookTitleOverrides && typeof raw.bookTitleOverrides === "object" ? raw.bookTitleOverrides : {},
         deletedDefaultIds: deletedDefaultIds,
+        bookOrder: Array.isArray(raw.bookOrder) ? raw.bookOrder.map(String) : [],
         customBooks: customBooks,
         books: books
       };
@@ -1455,15 +1561,40 @@
     let isChangePwdMode = false;
     let pendingDeleteBookId = null;
     let currentSearchQuery = "";
+    let currentOwnershipFilter = "all"; // "all" | "tobuy" | "partial" | "owned"
     let activeDrawerBookId = null;
     let activeDrawerTab = "guide";
 
     function getAllBooks() {
       const deletedSet = new Set(appState.deletedDefaultIds || []);
       const ov = appState.bookTitleOverrides || {};
-      return [...DEFAULT_BOOKS_DATA.filter(b => !deletedSet.has(b.id)), ...(appState.customBooks || [])].map(b =>
+      const rawCombined = [...DEFAULT_BOOKS_DATA.filter(b => !deletedSet.has(b.id)), ...(appState.customBooks || [])].map(b =>
         ov[b.id] ? { ...b, zhTitle: ov[b.id].zhTitle || b.zhTitle, krTitle: ov[b.id].krTitle || b.krTitle } : b
       );
+
+      const orderArr = Array.isArray(appState.bookOrder) ? appState.bookOrder : [];
+      if (orderArr.length === 0) return rawCombined;
+
+      const orderMap = new Map();
+      orderArr.forEach((id, idx) => {
+        if (!orderMap.has(id)) orderMap.set(id, idx);
+      });
+
+      return rawCombined
+        .map((book, originalIdx) => ({
+          book,
+          rank: orderMap.has(book.id) ? orderMap.get(book.id) : (100000 + originalIdx)
+        }))
+        .sort((a, b) => a.rank - b.rank)
+        .map(item => item.book);
+    }
+
+    function getActiveBooks() {
+      return getAllBooks().filter(b => !(appState.books[b.id] && appState.books[b.id].archived));
+    }
+
+    function getArchivedBooks() {
+      return getAllBooks().filter(b => Boolean(appState.books[b.id] && appState.books[b.id].archived));
     }
 
     function loadState() {
@@ -1563,6 +1694,9 @@
       }
       if (activeDrawerBookId) {
         renderDrawerContent();
+      }
+      if (isArchiveDrawerOpen) {
+        renderArchiveDrawerContent();
       }
     };
 
@@ -1813,12 +1947,12 @@
     function populateQuickJumpSelect() {
       const select = document.getElementById("quickJumpSelect");
       if (!select) return;
-      const allBooks = getAllBooks();
+      const allBooks = getActiveBooks();
       select.innerHTML = `<option value="">書目</option>`;
       allBooks.forEach((book, idx) => {
         const opt = document.createElement("option");
         opt.value = book.id;
-        opt.textContent = `0${idx + 1}. ${book.zhTitle}`;
+        opt.textContent = `${String(idx + 1).padStart(2, "0")}. ${book.zhTitle}`;
         select.appendChild(opt);
       });
     }
@@ -1885,21 +2019,50 @@
 
     // ================= 8. 核心計算與雙模式渲染 =================
     function updateDashboardTotals() {
-      const allBooks = getAllBooks();
+      const allBooks = getActiveBooks();
+      const archivedCount = getArchivedBooks().length;
+      const archiveBadge = document.getElementById("archiveCountBadge");
+      const compactArchiveBadge = document.getElementById("compactArchiveCount");
+      if (archiveBadge) archiveBadge.textContent = archivedCount;
+      if (compactArchiveBadge) compactArchiveBadge.textContent = archivedCount;
+
       let selectedCount = 0;
       let totalVolumes = 0;
       let totalOriginal = 0;
       let totalDiscounted = 0;
+      let ownedBooksCount = 0;
+      let partialBooksCount = 0;
+      let unboughtBooksCount = 0;
 
       allBooks.forEach(book => {
         const st = appState.books[book.id];
+        const status = st?.purchaseStatus || "unbought";
+        if (status === "owned") ownedBooksCount += 1;
+        else if (status === "partial") partialBooksCount += 1;
+        else unboughtBooksCount += 1;
+
         if (st && st.selected) {
           selectedCount += 1;
-          totalVolumes += Number(book.volumesCount) || 1;
+          const totalBookVols = Number(book.volumesCount) || 1;
+          const ownedVols = status === "partial" ? Math.min(totalBookVols, Math.max(0, Number(st.ownedVolumes) || 0)) : (status === "owned" ? totalBookVols : 0);
+          totalVolumes += Math.max(0, totalBookVols - ownedVols);
           totalOriginal += Number(st.originalPrice) || 0;
           totalDiscounted += Number(st.discountedPrice) || 0;
         }
       });
+
+      const ownershipSummaryEl = document.getElementById("statOwnershipSummary");
+      if (ownershipSummaryEl) {
+        ownershipSummaryEl.textContent = `已全購 ${ownedBooksCount} 部 · 部分已購 ${partialBooksCount} 部`;
+      }
+      const cAll = document.getElementById("countFilterAll");
+      const cTobuy = document.getElementById("countFilterTobuy");
+      const cPartial = document.getElementById("countFilterPartial");
+      const cOwned = document.getElementById("countFilterOwned");
+      if (cAll) cAll.textContent = allBooks.length;
+      if (cTobuy) cTobuy.textContent = unboughtBooksCount + partialBooksCount;
+      if (cPartial) cPartial.textContent = partialBooksCount;
+      if (cOwned) cOwned.textContent = ownedBooksCount;
 
       const coupon = Math.max(0, Number(appState.extraCoupon) || 0);
       const finalPayable = Math.max(0, totalDiscounted - coupon);
@@ -1907,7 +2070,7 @@
       const effectivePct = totalOriginal > 0 ? ((totalSaved / totalOriginal) * 100).toFixed(1) : "0.0";
 
       document.getElementById("statSelectedBooks").textContent = `${selectedCount} / ${allBooks.length} 部`;
-      document.getElementById("statSelectedVolumes").textContent = `(共 ${totalVolumes} 冊)`;
+      document.getElementById("statSelectedVolumes").textContent = `(待收 ${totalVolumes} 冊)`;
       document.getElementById("selectAllBtn").textContent = selectedCount === allBooks.length && allBooks.length > 0 ? "全不選" : "全選";
 
       document.getElementById("statOriginalKrw").textContent = formatKrw(totalOriginal);
@@ -1929,7 +2092,7 @@
     function renderBooks() {
       const container = document.getElementById("booksContainer");
       const query = currentSearchQuery.trim().toLowerCase();
-      const allBooks = getAllBooks();
+      const allBooks = getActiveBooks();
       const isGrid = appState.viewMode === "grid";
 
       container.innerHTML = "";
@@ -1941,6 +2104,15 @@
 
       allBooks.forEach((book, index) => {
         const st = appState.books[book.id];
+        const pStatus = st.purchaseStatus || "unbought";
+        const totalVols = Number(book.volumesCount) || 1;
+        const ownedVols = pStatus === "partial" ? Math.min(totalVols, Math.max(0, Number(st.ownedVolumes) || 0)) : (pStatus === "owned" ? totalVols : 0);
+        const remainVols = Math.max(0, totalVols - ownedVols);
+
+        if (currentOwnershipFilter === "tobuy" && pStatus === "owned") return;
+        if (currentOwnershipFilter === "partial" && pStatus !== "partial") return;
+        if (currentOwnershipFilter === "owned" && pStatus !== "owned") return;
+
         const { gongTags, shouTags, storyTags } = categorizeBookTags(book);
         const allCategorized = [...storyTags, ...gongTags, ...shouTags];
 
@@ -1971,22 +2143,31 @@
         const coverSrc = book.coverUrl || `https://img.ridicdn.net/cover/${book.id}/xxlarge`;
 
         if (isGrid) {
+          const isOwned = pStatus === "owned";
+          const isPartial = pStatus === "partial";
+          const cardStateClass = isOwned
+            ? "bg-[#F3F8F5] border-[#A7C7B7] shadow-editorial hover:shadow-editorial-hover"
+            : isPartial
+              ? "bg-parchment-card border-[#D9B67E] shadow-editorial hover:shadow-editorial-hover"
+              : st.selected
+                ? "bg-parchment-card border-parchment-border shadow-editorial hover:shadow-editorial-hover hover:border-editorial-primary/50"
+                : "border-parchment-border/60 opacity-60 bg-parchment-sub/70";
+
           const shelfItem = document.createElement("article");
           shelfItem.id = `book_item_${book.id}`;
-          shelfItem.className = `group bg-parchment-card rounded-2xl border p-3 sm:p-3.5 transition-all duration-200 flex flex-col justify-between ${
-            st.selected
-              ? "border-parchment-border shadow-editorial hover:shadow-editorial-hover hover:border-editorial-primary/50"
-              : "border-parchment-border/60 opacity-60 bg-parchment-sub/70"
-          }`;
+          shelfItem.className = `group rounded-2xl border p-3 sm:p-3.5 transition-all duration-200 flex flex-col justify-between ${cardStateClass}`;
 
           shelfItem.innerHTML = `
             <div>
               <div class="flex items-center justify-between mb-2">
-                <span class="font-serif text-xs font-bold tracking-widest text-editorial-primary">
-                  0${index + 1}
+                <span class="font-serif text-xs font-bold tracking-widest ${isOwned ? "text-editorial-sage" : "text-editorial-primary"}">
+                  ${String(index + 1).padStart(2, "0")}
                 </span>
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-1.5">
+                  <button type="button" onclick="archiveBook('${book.id}')" class="px-2 py-0.5 rounded bg-parchment-sub hover:bg-editorial-accent text-ink-600 hover:text-white border border-parchment-border text-[10px] font-semibold transition" title="封存此書（隱藏並移至封存庫，隨時可還原）">封存</button>
                   ${isAdminUnlocked ? `
+                    <button type="button" onclick="moveActiveBook('${book.id}', -1)" ${index === 0 ? "disabled" : ""} class="px-1.5 py-0.5 rounded bg-parchment-sub hover:bg-ink-900 text-ink-700 hover:text-white border border-parchment-border text-[10px] font-bold transition disabled:opacity-30 disabled:pointer-events-none" title="往前移一位（與上一本調換）">↑</button>
+                    <button type="button" onclick="moveActiveBook('${book.id}', 1)" ${index === allBooks.length - 1 ? "disabled" : ""} class="px-1.5 py-0.5 rounded bg-parchment-sub hover:bg-ink-900 text-ink-700 hover:text-white border border-parchment-border text-[10px] font-bold transition disabled:opacity-30 disabled:pointer-events-none" title="往後移一位（與下一本調換）">↓</button>
                     <button type="button" onclick="openEditTitleModal('${book.id}')" class="px-2 py-0.5 rounded bg-[#E5EEF5] hover:bg-editorial-primary text-editorial-primary hover:text-white border border-[#B9CEDE] text-[10px] font-bold transition" title="編輯書名">改名</button>
                     <button type="button" onclick="requestDeleteBook('${book.id}')" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-editorial-rose text-editorial-rose hover:text-white border border-rose-200 text-[10px] font-bold transition" title="從書單中刪除此書">刪除</button>
                   ` : ""}
@@ -2018,6 +2199,15 @@
                 <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink-900/85 via-ink-900/40 to-transparent p-2.5 opacity-0 group-hover:opacity-100 transition-opacity flex items-end justify-between">
                   <span class="text-[11px] font-bold text-parchment-card">開啟人物與簡介 →</span>
                 </div>
+                ${isOwned ? `
+                  <span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-editorial-sage text-parchment-card text-[10px] font-bold shadow-sm">
+                    ✓ 全套已購入
+                  </span>
+                ` : isPartial ? `
+                  <span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-amber-600 text-white text-[10px] font-bold shadow-sm tabular-nums">
+                    已收 ${ownedVols}/${totalVols} 冊
+                  </span>
+                ` : ""}
                 ${st.discountPercent > 0 ? `
                   <span class="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-editorial-rose text-parchment-card text-[10px] font-bold shadow-sm tabular-nums">
                     -${st.discountPercent}%
@@ -2025,7 +2215,7 @@
                 ` : ""}
               </button>
 
-              <div class="mt-3 space-y-1">
+              <div class="mt-3 space-y-1.5">
                 <button
                   type="button"
                   onclick="openBookDrawer('${book.id}', 'guide')"
@@ -2034,12 +2224,32 @@
                   ${book.zhTitle}
                 </button>
                 <p class="text-[11px] text-ink-500 truncate">${book.author} · ${book.volumesCount}冊</p>
+
+                <!-- 三段式購入狀態切換鈕 -->
+                <div class="pt-1 flex items-center gap-1" role="group" aria-label="購入狀態">
+                  <button type="button" onclick="setBookPurchaseStatus('${book.id}', 'unbought')" class="flex-1 py-0.5 rounded text-[10px] font-semibold border transition ${pStatus === "unbought" ? "bg-ink-900 text-parchment-card border-ink-900" : "bg-parchment-sub text-ink-500 border-parchment-border hover:text-ink-900"}">未購</button>
+                  <button type="button" onclick="setBookPurchaseStatus('${book.id}', 'partial')" class="flex-1 py-0.5 rounded text-[10px] font-semibold border transition ${pStatus === "partial" ? "bg-amber-600 text-white border-amber-600" : "bg-parchment-sub text-ink-500 border-parchment-border hover:text-amber-800"}">部分</button>
+                  <button type="button" onclick="setBookPurchaseStatus('${book.id}', 'owned')" class="flex-1 py-0.5 rounded text-[10px] font-semibold border transition ${pStatus === "owned" ? "bg-editorial-sage text-parchment-card border-editorial-sage" : "bg-parchment-sub text-ink-500 border-parchment-border hover:text-editorial-sage"}">已購</button>
+                </div>
+
+                ${isPartial ? `
+                  <div class="flex items-center justify-between bg-[#F3E8D2]/80 border border-[#DEC9A2] rounded-lg px-2 py-1 text-[10px] text-[#6E4917] font-semibold tabular-nums">
+                    <span>已收冊數</span>
+                    <div class="flex items-center gap-1.5">
+                      <button type="button" onclick="adjustOwnedVolumes('${book.id}', -1)" class="w-4 h-4 rounded bg-white border border-[#D4BA8A] flex items-center justify-center hover:bg-amber-100">-</button>
+                      <span>${ownedVols}/${totalVols}</span>
+                      <button type="button" onclick="adjustOwnedVolumes('${book.id}', 1)" class="w-4 h-4 rounded bg-white border border-[#D4BA8A] flex items-center justify-center hover:bg-amber-100">+</button>
+                    </div>
+                  </div>
+                ` : ""}
               </div>
             </div>
 
             <div class="mt-3 pt-2.5 border-t border-parchment-border/80 flex items-baseline justify-between gap-1 text-xs">
-              <span class="font-bold text-editorial-primary tabular-nums">${formatKrw(st.discountedPrice)}</span>
-              <span class="text-[11px] text-ink-500 tabular-nums">${formatTwd(st.discountedPrice)}</span>
+              ${isOwned
+                ? `<span class="font-bold text-editorial-sage">✓ 已收藏全套</span><span class="text-[10px] text-ink-400">不計預算</span>`
+                : `<span class="font-bold text-editorial-primary tabular-nums">${formatKrw(st.discountedPrice)}</span><span class="text-[11px] text-ink-500 tabular-nums">${formatTwd(st.discountedPrice)}</span>`
+              }
             </div>
           `;
 
@@ -2088,13 +2298,19 @@
                 >收合標籤</button>`
               : "");
 
+          const isOwned = pStatus === "owned";
+          const isPartial = pStatus === "partial";
+          const listCardStyle = isOwned
+            ? "bg-[#F4F9F6] border-[#9EC2B0] shadow-editorial hover:shadow-editorial-hover"
+            : isPartial
+              ? "bg-parchment-card border-[#D9B67E] shadow-editorial hover:shadow-editorial-hover"
+              : st.selected
+                ? "bg-parchment-card border-parchment-border shadow-editorial hover:shadow-editorial-hover hover:border-parchment-borderDark"
+                : "border-parchment-border/60 opacity-60 bg-parchment-sub/70";
+
           const card = document.createElement("article");
           card.id = `book_item_${book.id}`;
-          card.className = `group bg-parchment-card rounded-2xl border transition-all duration-200 ${
-            st.selected
-              ? "border-parchment-border shadow-editorial hover:shadow-editorial-hover hover:border-parchment-borderDark"
-              : "border-parchment-border/60 opacity-60 bg-parchment-sub/70"
-          }`;
+          card.className = `group rounded-2xl border transition-all duration-200 ${listCardStyle}`;
 
           card.innerHTML = `
             <div class="p-4 sm:p-6">
@@ -2133,8 +2349,8 @@
                   <div class="flex-1 min-w-0 space-y-2">
                     <div class="flex flex-wrap items-baseline justify-between gap-2">
                       <div class="flex flex-wrap items-baseline gap-2">
-                        <span class="font-serif text-xs font-bold tracking-widest text-editorial-primary">
-                          0${index + 1}
+                        <span class="font-serif text-xs font-bold tracking-widest ${isOwned ? "text-editorial-sage" : "text-editorial-primary"}">
+                          ${String(index + 1).padStart(2, "0")}
                         </span>
                         <button
                           type="button"
@@ -2143,16 +2359,65 @@
                         >
                           ${book.zhTitle}
                         </button>
-                        ${book.isCustom ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-200">已匯入新書</span>` : ""}
+                        ${isOwned ? `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-editorial-sage text-parchment-card shadow-2xs">✓ 全套已購入</span>` : ""}
+                        ${isPartial ? `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-950 border border-amber-300 tabular-nums">已收 ${ownedVols} / ${totalVols} 冊（待補 ${remainVols} 冊）</span>` : ""}
+                        ${book.isCustom ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100/70 text-amber-900 border border-amber-200">已匯入新書</span>` : ""}
                       </div>
 
-                      ${isAdminUnlocked ? `
-                        <div class="inline-flex items-center gap-1.5 shrink-0">
+                      <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                        <!-- 三段式購入狀態切換器 -->
+                        <div class="inline-flex items-center bg-parchment-sub p-0.5 rounded-full border border-parchment-border" role="group" aria-label="購入狀態切換">
+                          <button
+                            type="button"
+                            onclick="setBookPurchaseStatus('${book.id}', 'unbought')"
+                            class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold transition ${pStatus === "unbought" ? "bg-ink-900 text-parchment-card shadow-2xs" : "text-ink-500 hover:text-ink-900"}"
+                          >未購</button>
+                          <button
+                            type="button"
+                            onclick="setBookPurchaseStatus('${book.id}', 'partial')"
+                            class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold transition ${pStatus === "partial" ? "bg-amber-600 text-white shadow-2xs" : "text-ink-500 hover:text-amber-800"}"
+                          >部分已購</button>
+                          <button
+                            type="button"
+                            onclick="setBookPurchaseStatus('${book.id}', 'owned')"
+                            class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold transition ${pStatus === "owned" ? "bg-editorial-sage text-parchment-card shadow-2xs" : "text-ink-500 hover:text-editorial-sage"}"
+                          >全套已購</button>
+                        </div>
+
+                        <button type="button" onclick="archiveBook('${book.id}')" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-parchment-sub hover:bg-editorial-accent text-ink-600 hover:text-white border border-parchment-border text-[11px] font-semibold transition" title="封存此書（移至右上角「封存庫」，不計入預算且隨時可還原）">
+                          <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"></path></svg>
+                          <span>封存</span>
+                        </button>
+                        ${isAdminUnlocked ? `
+                          <div class="inline-flex items-center bg-parchment-sub rounded-full border border-parchment-border overflow-hidden" title="調整書籍順序">
+                            <button type="button" onclick="moveActiveBook('${book.id}', -1)" ${index === 0 ? "disabled" : ""} class="px-2 py-0.5 text-[11px] font-bold text-ink-700 hover:bg-ink-900 hover:text-parchment-card transition disabled:opacity-30 disabled:pointer-events-none" title="上移一位（與上一本調換位置）">↑</button>
+                            <button type="button" onclick="promptMoveBookToPosition('${book.id}')" class="px-1.5 py-0.5 text-[10px] font-bold text-editorial-primary hover:bg-[#E5EEF5] border-x border-parchment-border/70 transition tabular-nums" title="點擊輸入目標編號（例如將第19本移至第18位）">#${index + 1}</button>
+                            <button type="button" onclick="moveActiveBook('${book.id}', 1)" ${index === allBooks.length - 1 ? "disabled" : ""} class="px-2 py-0.5 text-[11px] font-bold text-ink-700 hover:bg-ink-900 hover:text-parchment-card transition disabled:opacity-30 disabled:pointer-events-none" title="下移一位（與下一本調換位置）">↓</button>
+                          </div>
                           <button type="button" onclick="openEditTitleModal('${book.id}')" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#E5EEF5] hover:bg-editorial-primary text-editorial-primary hover:text-white border border-[#B9CEDE] text-[11px] font-semibold transition" title="編輯此書的中文／韓文書名"><span>編輯書名</span></button>
                           <button type="button" onclick="requestDeleteBook('${book.id}')" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 hover:bg-editorial-rose text-editorial-rose hover:text-white border border-rose-200 text-[11px] font-semibold transition" title="從書單中刪除此書籍（需二次確認）"><span>刪除書籍</span></button>
-                        </div>
-                      ` : ""}
+                        ` : ""}
+                      </div>
                     </div>
+
+                    ${isPartial ? `
+                      <div class="inline-flex flex-wrap items-center gap-2 bg-[#F3E8D2]/85 border border-[#DEC9A2] rounded-xl px-3 py-1.5 text-xs text-[#6E4917]">
+                        <span class="font-bold">已收冊數設定：</span>
+                        <div class="inline-flex items-center gap-1.5">
+                          <button type="button" onclick="adjustOwnedVolumes('${book.id}', -1)" class="w-5 h-5 rounded-md bg-parchment-card hover:bg-amber-100 border border-[#D4BA8A] font-bold flex items-center justify-center">-</button>
+                          <input
+                            type="number"
+                            min="0"
+                            max="${totalVols}"
+                            value="${ownedVols}"
+                            onchange="setOwnedVolumes('${book.id}', this.value)"
+                            class="w-12 bg-parchment-card text-center font-bold text-ink-900 py-0.5 rounded-md border border-[#D4BA8A] tabular-nums focus:outline-none focus:border-editorial-accent"
+                          />
+                          <button type="button" onclick="adjustOwnedVolumes('${book.id}', 1)" class="w-5 h-5 rounded-md bg-parchment-card hover:bg-amber-100 border border-[#D4BA8A] font-bold flex items-center justify-center">+</button>
+                        </div>
+                        <span class="font-semibold tabular-nums">/ 共 ${totalVols} 冊（還差 <strong>${remainVols}</strong> 冊，右側原價可填待補冊數金額）</span>
+                      </div>
+                    ` : ""}
 
                     <div class="text-xs sm:text-[13px] font-medium text-ink-500">
                       ${book.krTitle}
@@ -2219,7 +2484,7 @@
                 <div class="bg-parchment-sub rounded-xl p-3.5 border border-parchment-border lg:w-[320px] shrink-0 space-y-2.5">
                   <div class="flex items-center justify-between gap-2 text-xs">
                     <label for="orig_${book.id}" class="text-ink-500 font-medium flex items-center gap-1">
-                      全套原價
+                      ${isOwned ? "已購參考原價" : isPartial ? `待補 ${remainVols} 冊原價` : "全套原價"}
                       ${
                         st.originalPrice !== book.defaultOriginalPrice
                           ? `<button onclick="resetBookOriginalPrice('${book.id}')" class="text-[11px] text-editorial-primary hover:underline" title="還原為預設原價 ${book.defaultOriginalPrice.toLocaleString()}₩">(還原)</button>`
@@ -2381,7 +2646,7 @@
 
     function navigateDrawer(step) {
       if (!activeDrawerBookId) return;
-      const allBooks = getAllBooks();
+      const allBooks = getActiveBooks();
       const idx = allBooks.findIndex(b => b.id === activeDrawerBookId);
       const nextIdx = idx + step;
       if (nextIdx >= 0 && nextIdx < allBooks.length) {
@@ -2450,10 +2715,12 @@
     }
 
     function renderDrawerContent() {
-      const allBooks = getAllBooks();
-      const idx = allBooks.findIndex(b => b.id === activeDrawerBookId);
+      const activeBooks = getActiveBooks();
+      const isArchivedBook = Boolean(appState.books[activeDrawerBookId]?.archived);
+      const navList = isArchivedBook ? getArchivedBooks() : activeBooks;
+      const idx = navList.findIndex(b => b.id === activeDrawerBookId);
       if (idx === -1) return;
-      const book = allBooks[idx];
+      const book = navList[idx];
       const st = appState.books[book.id];
       const { gongTags, shouTags, storyTags } = categorizeBookTags(book);
       const totalTagsCount = gongTags.length + shouTags.length + storyTags.length;
@@ -2462,7 +2729,7 @@
       coverEl.src = book.coverUrl || `https://img.ridicdn.net/cover/${book.id}/xxlarge`;
       coverEl.onerror = () => { coverEl.src = generateFallbackCoverSvg(book.zhTitle); };
 
-      document.getElementById("drawerIndexBadge").textContent = `NO. 0${idx + 1}`;
+      document.getElementById("drawerIndexBadge").textContent = isArchivedBook ? `已封存 · ${String(idx + 1).padStart(2, "0")}` : `NO. ${String(idx + 1).padStart(2, "0")}`;
       document.getElementById("drawerAuthorPub").textContent = `${book.author} · ${book.publisher}${book.rating ? " · " + book.rating : ""}`;
       document.getElementById("drawerZhTitle").textContent = book.zhTitle;
       document.getElementById("drawerKrTitle").textContent = book.krTitle;
@@ -2479,8 +2746,8 @@
       });
 
       document.getElementById("drawerPrevBtn").disabled = idx === 0;
-      document.getElementById("drawerNextBtn").disabled = idx === allBooks.length - 1;
-      document.getElementById("drawerPageIndicator").textContent = `${idx + 1} / ${allBooks.length}`;
+      document.getElementById("drawerNextBtn").disabled = idx === navList.length - 1;
+      document.getElementById("drawerPageIndicator").textContent = `${idx + 1} / ${navList.length}`;
 
       const body = document.getElementById("drawerBody");
 
@@ -2641,6 +2908,77 @@
       if (activeDrawerBookId === editingTitleBookId) renderDrawerContent();
       closeEditTitleModal();
       showToast(`已更新書名為《${newZh}》`);
+    }
+
+
+    function syncBookOrderArray() {
+      const currentAllIds = getAllBooks().map(b => b.id);
+      appState.bookOrder = currentAllIds;
+      return currentAllIds;
+    }
+
+    function moveActiveBook(bookId, direction) {
+      if (!isAdminUnlocked) { openAdminAuthModal(); return; }
+      const activeList = getActiveBooks();
+      const activeIdx = activeList.findIndex(b => b.id === bookId);
+      if (activeIdx === -1) return;
+
+      const targetActiveIdx = activeIdx + direction;
+      if (targetActiveIdx < 0 || targetActiveIdx >= activeList.length) return;
+
+      const targetBook = activeList[targetActiveIdx];
+      const movedBook = activeList[activeIdx];
+      const fullOrder = syncBookOrderArray();
+
+      const fullIdxA = fullOrder.indexOf(movedBook.id);
+      const fullIdxB = fullOrder.indexOf(targetBook.id);
+      if (fullIdxA === -1 || fullIdxB === -1) return;
+
+      [fullOrder[fullIdxA], fullOrder[fullIdxB]] = [fullOrder[fullIdxB], fullOrder[fullIdxA]];
+      appState.bookOrder = fullOrder;
+
+      saveState();
+      populateQuickJumpSelect();
+      renderBooks();
+      showToast(`已將《${movedBook.zhTitle}》移至第 ${targetActiveIdx + 1} 位`);
+    }
+
+    function promptMoveBookToPosition(bookId) {
+      if (!isAdminUnlocked) { openAdminAuthModal(); return; }
+      const activeList = getActiveBooks();
+      const currentIdx = activeList.findIndex(b => b.id === bookId);
+      if (currentIdx === -1) return;
+
+      const movedBook = activeList[currentIdx];
+      const input = window.prompt(
+        `《${movedBook.zhTitle}》目前為第 ${currentIdx + 1} 本（共 ${activeList.length} 本）。\n請輸入想移動到的目標編號（1 ~ ${activeList.length}）：`,
+        String(currentIdx + 1)
+      );
+      if (input === null) return;
+
+      const targetPos = parseInt(input.trim(), 10);
+      if (isNaN(targetPos) || targetPos < 1 || targetPos > activeList.length) {
+        showToast(`請輸入 1 到 ${activeList.length} 之間的有效編號`);
+        return;
+      }
+
+      const targetIdx = targetPos - 1;
+      if (targetIdx === currentIdx) return;
+
+      const fullOrder = syncBookOrderArray();
+      const fromFullIdx = fullOrder.indexOf(movedBook.id);
+      const targetAnchorId = activeList[targetIdx].id;
+
+      fullOrder.splice(fromFullIdx, 1);
+      const anchorFullIdx = fullOrder.indexOf(targetAnchorId);
+      const insertAt = targetIdx > currentIdx ? anchorFullIdx + 1 : anchorFullIdx;
+      fullOrder.splice(insertAt, 0, movedBook.id);
+
+      appState.bookOrder = fullOrder;
+      saveState();
+      populateQuickJumpSelect();
+      renderBooks();
+      showToast(`已將《${movedBook.zhTitle}》調整為第 ${targetPos} 位`);
     }
 
     function syncApiKeyUI() {
@@ -2832,8 +3170,8 @@
       }
 
       const isNumericId = /^\d+$/.test(bookId);
-      const url = rawUrl || (isNumericId ? `[https://ridibooks.com/books/$](https://ridibooks.com/books/$){bookId}` : "#");
-      const coverUrl = (rawObj.coverUrl || "").trim() || (isNumericId ? `[https://img.ridicdn.net/cover/$](https://img.ridicdn.net/cover/$){bookId}/xxlarge` : "");
+      const url = rawUrl || (isNumericId ? `https://ridibooks.com/books/${bookId}` : "#");
+      const coverUrl = (rawObj.coverUrl || "").trim() || (isNumericId ? `https://img.ridicdn.net/cover/${bookId}/xxlarge` : "");
 
       return {
         id: bookId,
@@ -2880,6 +3218,7 @@
       if (parsed && parsed.backupType === "ridibooks_full_wishlist" && Array.isArray(parsed.customBooks)) {
         appState.customBooks = parsed.customBooks;
         appState.deletedDefaultIds = Array.isArray(parsed.deletedDefaultIds) ? parsed.deletedDefaultIds : [];
+        if (Array.isArray(parsed.bookOrder)) appState.bookOrder = parsed.bookOrder.map(String);
         appState.bookTitleOverrides = parsed.bookTitleOverrides || {};
         appState.customTagMap = { ...(appState.customTagMap || {}), ...(parsed.customTagMap || {}) };
         if (parsed.books && typeof parsed.books === "object") {
@@ -2921,6 +3260,10 @@
           updatedCount += 1;
         } else {
           appState.customBooks.push(bookObj);
+          appState.bookOrder = Array.isArray(appState.bookOrder) ? appState.bookOrder : getAllBooks().map(b => b.id);
+          if (!appState.bookOrder.includes(bookObj.id)) {
+            appState.bookOrder.push(bookObj.id);
+          }
           addedCount += 1;
         }
 
@@ -2931,6 +3274,9 @@
           discountPercent: bookObj.defaultDiscountPercent,
           discountedPrice: Math.round((bookObj.defaultOriginalPrice * (100 - bookObj.defaultDiscountPercent)) / 100),
           note: prevState ? prevState.note : "",
+          archived: prevState ? Boolean(prevState.archived) : false,
+          purchaseStatus: prevState && prevState.purchaseStatus ? prevState.purchaseStatus : "unbought",
+          ownedVolumes: prevState ? (Number(prevState.ownedVolumes) || 0) : 0,
           tagsExpanded: false,
           gongTagsExpanded: false,
           shouTagsExpanded: false
@@ -2961,6 +3307,7 @@
         customTagMap: appState.customTagMap || {},
         bookTitleOverrides: appState.bookTitleOverrides || {},
         deletedDefaultIds: appState.deletedDefaultIds || [],
+        bookOrder: appState.bookOrder || getAllBooks().map(b => b.id),
         customBooks: appState.customBooks || [],
         books: appState.books || {}
       };
@@ -2985,16 +3332,16 @@
     }
 
     function toggleSelectAll() {
-      const allBooks = getAllBooks();
-      const allSelected = allBooks.every(b => appState.books[b.id].selected);
+      const targetBooks = getActiveBooks().filter(b => appState.books[b.id].purchaseStatus !== "owned");
+      const allSelected = targetBooks.length > 0 && targetBooks.every(b => appState.books[b.id].selected);
       const targetState = !allSelected;
-      allBooks.forEach(b => {
+      targetBooks.forEach(b => {
         appState.books[b.id].selected = targetState;
       });
       saveState();
       updateDashboardTotals();
       renderBooks();
-      showToast(targetState ? `已全選所有 ${allBooks.length} 部作品` : "已取消全選");
+      showToast(targetState ? `已全選所有待購／待補作品（共 ${targetBooks.length} 部）` : "已取消全選");
     }
 
     function toggleCardTags(bookId) {
@@ -3080,7 +3427,7 @@
     }
 
     function applyGlobalDiscount(pct) {
-      getAllBooks().forEach(book => {
+      getActiveBooks().forEach(book => {
         const st = appState.books[book.id];
         st.discountPercent = pct;
         st.discountedPrice = Math.round((st.originalPrice * (100 - pct)) / 100);
@@ -3111,25 +3458,30 @@
       const clearBtn = document.getElementById("clearSearchBtn");
       searchInput.value = "";
       clearBtn.classList.add("hidden");
+      if (currentOwnershipFilter !== "all") {
+        setOwnershipFilter("all");
+        return;
+      }
       renderBooks();
     }
 
     function resetAllSettings() {
-      const keptPwd = appState.adminPassword || DEFAULT_ADMIN_PWD;
-      const keptCompact = appState.headerCompact;
-      const keptApiKey = appState.geminiApiKey || "";
-      appState = createDefaultState();
-      appState.adminPassword = keptPwd;
-      appState.headerCompact = keptCompact;
-      appState.geminiApiKey = keptApiKey;
-      document.getElementById("exchangeRateInput").value = appState.exchangeRate;
+      appState.extraCoupon = 0;
       document.getElementById("extraCouponInput").value = "";
+
+      getAllBooks().forEach(book => {
+        const st = appState.books[book.id];
+        if (!st) return;
+        const baseOrig = Number(book.defaultOriginalPrice) || 0;
+        st.originalPrice = baseOrig;
+        st.discountPercent = 0;
+        st.discountedPrice = baseOrig;
+      });
+
       saveState();
-      populateQuickJumpSelect();
-      updateViewToggleButtons();
       updateDashboardTotals();
       renderBooks();
-      showToast("已還原為 Ridibooks 初始定價與預設書單");
+      showToast("已保留全部書單與筆記，並將所有折扣與折價券清零");
     }
 
     function copySummaryToClipboard() {
@@ -3138,7 +3490,7 @@
       let totalDisc = 0;
       let count = 0;
 
-      getAllBooks().forEach(book => {
+      getActiveBooks().forEach(book => {
         const st = appState.books[book.id];
         if (!st || !st.selected) return;
         count += 1;
@@ -3176,6 +3528,263 @@
         showToast("複製失敗，請手動選取複製");
       }
       document.body.removeChild(tempArea);
+    }
+
+    // ================= 11.2 購入狀態（未購 / 部分已購 / 全套已購）與篩選邏輯 =================
+    function setBookPurchaseStatus(bookId, newStatus) {
+      const book = getAllBooks().find(b => b.id === bookId);
+      const st = appState.books[bookId];
+      if (!book || !st) return;
+
+      const totalVols = Number(book.volumesCount) || 1;
+      st.purchaseStatus = newStatus;
+
+      if (newStatus === "owned") {
+        st.ownedVolumes = totalVols;
+        st.selected = false; // 全套已購自動排除待付預算
+        showToast(`已將《${book.zhTitle}》標記為「全套已購入」並自動排除待付預算`);
+      } else if (newStatus === "partial") {
+        if (!st.ownedVolumes || st.ownedVolumes <= 0 || st.ownedVolumes >= totalVols) {
+          st.ownedVolumes = totalVols > 1 ? 1 : 0;
+        }
+        st.selected = true; // 部分已購預設保留勾選以便計算待補冊數預算
+        showToast(`已標記為「部分已購」，可設定已收冊數並調整待補原價`);
+      } else {
+        st.ownedVolumes = 0;
+        st.selected = true;
+        showToast(`已恢復《${book.zhTitle}》為「未購入」`);
+      }
+
+      saveState();
+      updateDashboardTotals();
+      renderBooks();
+    }
+
+    function setOwnedVolumes(bookId, rawVal) {
+      const book = getAllBooks().find(b => b.id === bookId);
+      const st = appState.books[bookId];
+      if (!book || !st) return;
+
+      const totalVols = Number(book.volumesCount) || 1;
+      let val = Math.max(0, Math.min(totalVols, Math.round(Number(rawVal) || 0)));
+      st.ownedVolumes = val;
+
+      if (val >= totalVols) {
+        st.purchaseStatus = "owned";
+        st.selected = false;
+        showToast(`已收滿 ${totalVols}/${totalVols} 冊，自動轉為「全套已購入」並排除預算`);
+      } else {
+        st.purchaseStatus = "partial";
+      }
+
+      saveState();
+      updateDashboardTotals();
+      renderBooks();
+    }
+
+    function adjustOwnedVolumes(bookId, delta) {
+      const st = appState.books[bookId];
+      if (!st) return;
+      setOwnedVolumes(bookId, (Number(st.ownedVolumes) || 0) + delta);
+    }
+
+    function setOwnershipFilter(filterKey) {
+      currentOwnershipFilter = filterKey;
+      const keys = ["all", "tobuy", "partial", "owned"];
+      keys.forEach(k => {
+        const btn = document.getElementById(`ownFilter_${k}`);
+        if (!btn) return;
+        if (k === filterKey) {
+          if (k === "owned") {
+            btn.className = "px-3 py-1 rounded-full text-xs font-bold transition bg-editorial-sage text-parchment-card shadow-2xs";
+          } else if (k === "partial") {
+            btn.className = "px-3 py-1 rounded-full text-xs font-bold transition bg-amber-600 text-white shadow-2xs";
+          } else {
+            btn.className = "px-3 py-1 rounded-full text-xs font-bold transition bg-ink-900 text-parchment-card shadow-2xs";
+          }
+        } else {
+          const textColor = k === "owned" ? "text-editorial-sage" : k === "partial" ? "text-amber-900" : "text-ink-700";
+          btn.className = `px-3 py-1 rounded-full text-xs font-medium transition bg-parchment-sub hover:bg-parchment-border/70 ${textColor} border border-parchment-border`;
+        }
+      });
+      renderBooks();
+    }
+
+    // ================= 11.5 封存書庫（隱藏與隨時還原）邏輯 =================
+    let isArchiveDrawerOpen = false;
+
+    function archiveBook(bookId) {
+      const book = getAllBooks().find(b => b.id === bookId);
+      if (!book || !appState.books[bookId]) return;
+      appState.books[bookId].archived = true;
+      saveState();
+
+      if (activeDrawerBookId === bookId) {
+        closeBookDrawer();
+      }
+      populateQuickJumpSelect();
+      updateDashboardTotals();
+      renderBooks();
+      if (isArchiveDrawerOpen) {
+        renderArchiveDrawerContent();
+      }
+      showToast(`已封存《${book.zhTitle}》，可隨時從右上角「封存庫」還原`);
+    }
+
+    function unarchiveBook(bookId) {
+      const book = getAllBooks().find(b => b.id === bookId);
+      if (!book || !appState.books[bookId]) return;
+      appState.books[bookId].archived = false;
+      saveState();
+
+      populateQuickJumpSelect();
+      updateDashboardTotals();
+      renderBooks();
+      renderArchiveDrawerContent();
+      showToast(`已將《${book.zhTitle}》恢復至主書單`);
+    }
+
+    function openArchiveDrawer() {
+      isArchiveDrawerOpen = true;
+      renderArchiveDrawerContent();
+
+      const overlay = document.getElementById("archiveDrawerOverlay");
+      const backdrop = document.getElementById("archiveBackdrop");
+      const panel = document.getElementById("archivePanel");
+
+      overlay.classList.remove("hidden");
+      document.body.style.overflow = "hidden";
+
+      requestAnimationFrame(() => {
+        backdrop.classList.remove("opacity-0");
+        panel.classList.remove("translate-x-full");
+      });
+    }
+
+    function closeArchiveDrawer() {
+      isArchiveDrawerOpen = false;
+      const overlay = document.getElementById("archiveDrawerOverlay");
+      const backdrop = document.getElementById("archiveBackdrop");
+      const panel = document.getElementById("archivePanel");
+
+      backdrop.classList.add("opacity-0");
+      panel.classList.add("translate-x-full");
+      if (!activeDrawerBookId) {
+        document.body.style.overflow = "";
+      }
+
+      setTimeout(() => {
+        overlay.classList.add("hidden");
+      }, 320);
+    }
+
+    function renderArchiveDrawerContent() {
+      const archivedBooks = getArchivedBooks();
+      const totalEl = document.getElementById("archiveDrawerTotalCount");
+      const body = document.getElementById("archiveDrawerBody");
+      if (totalEl) totalEl.textContent = archivedBooks.length;
+      if (!body) return;
+
+      if (archivedBooks.length === 0) {
+        body.innerHTML = `
+          <div class="bg-parchment-card rounded-2xl border border-parchment-border p-10 text-center space-y-2.5">
+            <div class="w-11 h-11 mx-auto rounded-full bg-parchment-sub border border-parchment-border flex items-center justify-center text-ink-400">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"></path>
+              </svg>
+            </div>
+            <p class="font-serif text-base font-bold text-ink-800">目前封存庫內沒有書籍</p>
+            <p class="text-xs text-ink-500 leading-relaxed max-w-xs mx-auto">
+              在主書單任一書籍卡片右上角點擊「封存」，即可將暫時不想看或不想計入預算的書籍收納到這裡。
+            </p>
+          </div>
+        `;
+        return;
+      }
+
+      body.innerHTML = archivedBooks.map(book => {
+        const st = appState.books[book.id] || {};
+        const fallbackSrc = generateFallbackCoverSvg(book.zhTitle);
+        const coverSrc = book.coverUrl || `https://img.ridicdn.net/cover/${book.id}/xxlarge`;
+        const noteHtml = st.note
+          ? `<p class="text-[11px] text-editorial-accent bg-[#F3E8D2]/70 px-2.5 py-1 rounded-lg border border-[#DEC9A2]/70 truncate">筆記：${st.note.replace(/</g, "&lt;")}</p>`
+          : "";
+
+        return `
+          <div class="bg-parchment-card rounded-2xl border border-parchment-border p-3.5 sm:p-4 shadow-2xs flex items-start gap-3.5">
+            <button
+              type="button"
+              onclick="closeArchiveDrawer(); openBookDrawer('${book.id}', 'guide');"
+              class="book-cover-frame w-14 h-20 rounded-lg shadow-cover border border-parchment-border shrink-0 bg-parchment-sub hover:scale-[1.03] transition-transform"
+              title="點擊預覽此書設定與簡介"
+            >
+              <img
+                src="${coverSrc}"
+                onerror="this.onerror=null; this.src='${fallbackSrc}';"
+                alt="${book.zhTitle} 封面"
+                class="w-full h-full object-cover"
+              />
+            </button>
+
+            <div class="flex-1 min-w-0 space-y-1.5">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <button
+                    type="button"
+                    onclick="closeArchiveDrawer(); openBookDrawer('${book.id}', 'guide');"
+                    class="text-left font-serif text-sm sm:text-base font-bold text-ink-900 hover:text-editorial-primary transition line-clamp-1"
+                  >
+                    ${book.zhTitle}
+                  </button>
+                  <p class="text-[11px] text-ink-500 truncate">${book.krTitle}</p>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-ink-500">
+                <span class="font-medium text-ink-700">${book.author}</span>
+                <span>•</span>
+                <span>${book.volumesCount} 冊</span>
+                <span>•</span>
+                <span class="font-semibold text-editorial-primary tabular-nums">${formatKrw(st.discountedPrice ?? book.defaultOriginalPrice)}</span>
+              </div>
+
+              ${noteHtml}
+
+              <div class="pt-1.5 flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onclick="closeArchiveDrawer(); openBookDrawer('${book.id}', 'guide');"
+                  class="text-[11px] font-semibold text-ink-500 hover:text-editorial-primary underline"
+                >
+                  查看簡介與標籤
+                </button>
+
+                <div class="flex items-center gap-1.5">
+                  ${isAdminUnlocked ? `
+                    <button
+                      type="button"
+                      onclick="requestDeleteBook('${book.id}')"
+                      class="px-2.5 py-1 rounded-full bg-rose-50 hover:bg-editorial-rose text-editorial-rose hover:text-white border border-rose-200 text-[11px] font-semibold transition"
+                    >
+                      永久刪除
+                    </button>
+                  ` : ""}
+                  <button
+                    type="button"
+                    onclick="unarchiveBook('${book.id}')"
+                    class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-editorial-primary hover:bg-editorial-primaryHover text-parchment-card text-xs font-bold transition shadow-2xs"
+                  >
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"></path>
+                    </svg>
+                    <span>恢復上架</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
     }
 
     // ================= 12. 初始化與事件綁定 =================
@@ -3231,6 +3840,7 @@
       window.addEventListener("keydown", (e) => {
         if (e.key === "Escape") {
           if (activeDrawerBookId) closeBookDrawer();
+          if (isArchiveDrawerOpen) closeArchiveDrawer();
           closeAddBookModal();
           closeAdminAuthModal();
           closeDeleteConfirmModal();
