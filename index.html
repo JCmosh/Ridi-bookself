@@ -110,6 +110,29 @@
     .jump-highlight {
       animation: targetPulseHighlight 1.8s cubic-bezier(0.16, 1, 0.3, 1);
     }
+
+    /* 管理員模式左側專屬拖拽排序軌道 */
+    .admin-drag-rail {
+      background: linear-gradient(180deg, rgba(231, 226, 216, 0.55) 0%, rgba(241, 237, 228, 0.85) 100%);
+    }
+    .book-card-dragging {
+      opacity: 0.45;
+      transform: scale(0.99);
+      border-style: dashed !important;
+      border-color: #1B4965 !important;
+    }
+    .book-drop-before {
+      box-shadow: 0 -4px 0 0 #1B4965, 0 8px 24px -4px rgba(27, 73, 101, 0.18) !important;
+    }
+    .book-drop-after {
+      box-shadow: 0 4px 0 0 #1B4965, 0 8px 24px -4px rgba(27, 73, 101, 0.18) !important;
+    }
+    .grid-drop-before {
+      box-shadow: -4px 0 0 0 #1B4965, 0 8px 24px -4px rgba(27, 73, 101, 0.18) !important;
+    }
+    .grid-drop-after {
+      box-shadow: 4px 0 0 0 #1B4965, 0 8px 24px -4px rgba(27, 73, 101, 0.18) !important;
+    }
   </style>
 </head>
 <body class="antialiased selection:bg-amber-200/70 selection:text-ink-900">
@@ -238,7 +261,7 @@
         <div id="adminBanner" class="hidden px-3.5 py-2 rounded-xl bg-amber-100/85 border border-amber-300/80 flex items-center justify-between text-xs text-amber-950">
           <div class="flex items-center gap-2 font-medium">
             <span class="w-2 h-2 rounded-full bg-amber-600 animate-pulse"></span>
-            <span>管理員編輯模式已解鎖：可「匯入 JSON 新書」、使用「↑ / ↓」或點擊序號調整書籍排序、「編輯書名」或刪除書籍。</span>
+            <span>管理員編輯模式已解鎖：拖曳卡片左側「⋮⋮ 握把」或按「↑ / ↓」可自由排序（點擊序號可直達指定順位），亦可封存、編輯書名或刪除書籍。</span>
           </div>
           <button onclick="lockAdminMode()" class="font-bold underline hover:text-editorial-rose shrink-0 ml-3">
             鎖定編輯
@@ -1806,6 +1829,7 @@
         closeAdminAuthModal();
         refreshAdminUI();
         renderBooks();
+        if (isArchiveDrawerOpen) renderArchiveDrawerContent();
         showToast("已更新管理員密碼並解鎖書單編輯權限");
         return;
       }
@@ -1815,6 +1839,7 @@
         closeAdminAuthModal();
         refreshAdminUI();
         renderBooks();
+        if (isArchiveDrawerOpen) renderArchiveDrawerContent();
         showToast("已解鎖管理員權限，可匯入新書或刪除書籍");
       } else {
         errorEl.textContent = "密碼錯誤，請重新輸入。";
@@ -1827,6 +1852,7 @@
       isAdminUnlocked = false;
       refreshAdminUI();
       renderBooks();
+      if (isArchiveDrawerOpen) renderArchiveDrawerContent();
       showToast("已鎖定管理員權限，書單已進入防誤觸保護");
     }
 
@@ -2101,6 +2127,7 @@
         : "space-y-4";
 
       let visibleCount = 0;
+      const canDragReorder = isAdminUnlocked && query === "" && currentOwnershipFilter === "all";
 
       allBooks.forEach((book, index) => {
         const st = appState.books[book.id];
@@ -2155,33 +2182,58 @@
 
           const shelfItem = document.createElement("article");
           shelfItem.id = `book_item_${book.id}`;
+          shelfItem.dataset.bookId = book.id;
           shelfItem.className = `group rounded-2xl border p-3 sm:p-3.5 transition-all duration-200 flex flex-col justify-between ${cardStateClass}`;
+
+          if (isAdminUnlocked && canDragReorder) {
+            shelfItem.setAttribute("draggable", "true");
+            shelfItem.addEventListener("dragstart", (e) => handleBookDragStart(e, book.id, "grid"));
+            shelfItem.addEventListener("dragover", (e) => handleBookDragOver(e, book.id, "grid"));
+            shelfItem.addEventListener("dragleave", (e) => handleBookDragLeave(e));
+            shelfItem.addEventListener("drop", (e) => handleBookDrop(e, book.id, "grid"));
+            shelfItem.addEventListener("dragend", handleBookDragEnd);
+          }
 
           shelfItem.innerHTML = `
             <div>
+              <!-- 頂部：序號（管理員模式可點擊直達順位或拖曳） + 右側計入勾選 -->
               <div class="flex items-center justify-between mb-2">
-                <span class="font-serif text-xs font-bold tracking-widest ${isOwned ? "text-editorial-sage" : "text-editorial-primary"}">
-                  ${String(index + 1).padStart(2, "0")}
-                </span>
                 <div class="flex items-center gap-1.5">
-                  <button type="button" onclick="archiveBook('${book.id}')" class="px-2 py-0.5 rounded bg-parchment-sub hover:bg-editorial-accent text-ink-600 hover:text-white border border-parchment-border text-[10px] font-semibold transition" title="封存此書（隱藏並移至封存庫，隨時可還原）">封存</button>
                   ${isAdminUnlocked ? `
-                    <button type="button" onclick="moveActiveBook('${book.id}', -1)" ${index === 0 ? "disabled" : ""} class="px-1.5 py-0.5 rounded bg-parchment-sub hover:bg-ink-900 text-ink-700 hover:text-white border border-parchment-border text-[10px] font-bold transition disabled:opacity-30 disabled:pointer-events-none" title="往前移一位（與上一本調換）">↑</button>
-                    <button type="button" onclick="moveActiveBook('${book.id}', 1)" ${index === allBooks.length - 1 ? "disabled" : ""} class="px-1.5 py-0.5 rounded bg-parchment-sub hover:bg-ink-900 text-ink-700 hover:text-white border border-parchment-border text-[10px] font-bold transition disabled:opacity-30 disabled:pointer-events-none" title="往後移一位（與下一本調換）">↓</button>
-                    <button type="button" onclick="openEditTitleModal('${book.id}')" class="px-2 py-0.5 rounded bg-[#E5EEF5] hover:bg-editorial-primary text-editorial-primary hover:text-white border border-[#B9CEDE] text-[10px] font-bold transition" title="編輯書名">改名</button>
-                    <button type="button" onclick="requestDeleteBook('${book.id}')" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-editorial-rose text-editorial-rose hover:text-white border border-rose-200 text-[10px] font-bold transition" title="從書單中刪除此書">刪除</button>
-                  ` : ""}
-                  <label class="inline-flex items-center gap-1 cursor-pointer text-[11px] text-ink-500 hover:text-ink-900" title="勾選計入預算總額">
-                    <input
-                      type="checkbox"
-                      ${st.selected ? "checked" : ""}
-                      onchange="toggleBookSelect('${book.id}')"
-                      class="w-3.5 h-3.5 rounded border-parchment-borderDark text-editorial-primary focus:ring-editorial-primary cursor-pointer"
-                    />
-                    <span>計入</span>
-                  </label>
+                    <span class="cursor-grab active:cursor-grabbing text-ink-400 hover:text-editorial-primary select-none text-xs leading-none" title="按住整張卡片可拖曳調整順序">⋮⋮</span>
+                    <button type="button" onclick="promptMoveBookToPosition('${book.id}')" class="font-serif text-xs font-bold tracking-widest px-1.5 py-0.5 rounded bg-[#E5EEF5] text-editorial-primary hover:bg-editorial-primary hover:text-white transition tabular-nums" title="點擊直接輸入目標順位">${String(index + 1).padStart(2, "0")}</button>
+                  ` : `
+                    <span class="font-serif text-xs font-bold tracking-widest ${isOwned ? "text-editorial-sage" : "text-editorial-primary"}">
+                      ${String(index + 1).padStart(2, "0")}
+                    </span>
+                  `}
                 </div>
+
+                <label class="inline-flex items-center gap-1 cursor-pointer text-[11px] text-ink-500 hover:text-ink-900" title="勾選計入預算總額">
+                  <input
+                    type="checkbox"
+                    ${st.selected ? "checked" : ""}
+                    onchange="toggleBookSelect('${book.id}')"
+                    class="w-3.5 h-3.5 rounded border-parchment-borderDark text-editorial-primary focus:ring-editorial-primary cursor-pointer"
+                  />
+                  <span>計入</span>
+                </label>
               </div>
+
+              <!-- 管理員專屬精簡控制列（僅解鎖時出現，獨立一排不擁擠） -->
+              ${isAdminUnlocked ? `
+                <div class="mb-2 flex items-center justify-between gap-1 bg-parchment-sub/90 px-1.5 py-1 rounded-lg border border-parchment-border">
+                  <div class="inline-flex items-center gap-0.5">
+                    <button type="button" onclick="moveActiveBook('${book.id}', -1)" ${index === 0 ? "disabled" : ""} class="w-5 h-5 rounded bg-parchment-card hover:bg-ink-900 text-ink-700 hover:text-white border border-parchment-border text-[10px] font-bold transition disabled:opacity-30 disabled:pointer-events-none" title="往前移一位">↑</button>
+                    <button type="button" onclick="moveActiveBook('${book.id}', 1)" ${index === allBooks.length - 1 ? "disabled" : ""} class="w-5 h-5 rounded bg-parchment-card hover:bg-ink-900 text-ink-700 hover:text-white border border-parchment-border text-[10px] font-bold transition disabled:opacity-30 disabled:pointer-events-none" title="往後移一位">↓</button>
+                  </div>
+                  <div class="inline-flex items-center gap-1">
+                    <button type="button" onclick="archiveBook('${book.id}')" class="px-1.5 py-0.5 rounded bg-parchment-card hover:bg-editorial-accent text-ink-700 hover:text-white border border-parchment-border text-[10px] font-semibold transition" title="封存此書">封存</button>
+                    <button type="button" onclick="openEditTitleModal('${book.id}')" class="px-1.5 py-0.5 rounded bg-[#E5EEF5] hover:bg-editorial-primary text-editorial-primary hover:text-white border border-[#B9CEDE] text-[10px] font-semibold transition" title="編輯書名">改名</button>
+                    <button type="button" onclick="requestDeleteBook('${book.id}')" class="px-1.5 py-0.5 rounded bg-rose-50 hover:bg-editorial-rose text-editorial-rose hover:text-white border border-rose-200 text-[10px] font-semibold transition" title="刪除書籍">刪除</button>
+                  </div>
+                </div>
+              ` : ""}
 
               <button
                 type="button"
@@ -2276,7 +2328,7 @@
 
               return `<button
                 type="button"
-                onclick="event.stopPropagation(); filterByTag('${item.zh.replace(/'/g, "\\'")}')"
+                onclick="event.stopPropagation(); filterByTag('${item.zh.replace(/'/g, "\'")}')"
                 title="韓文原標籤：${item.kr}"
                 class="px-2.5 py-0.5 rounded-full text-[11px] font-medium transition ${badgeStyle}"
               >${item.zh}</button>`;
@@ -2310,63 +2362,117 @@
 
           const card = document.createElement("article");
           card.id = `book_item_${book.id}`;
-          card.className = `group rounded-2xl border transition-all duration-200 ${listCardStyle}`;
+          card.dataset.bookId = book.id;
+          card.className = `group rounded-2xl border transition-all duration-200 overflow-hidden ${listCardStyle}`;
+
+          if (isAdminUnlocked && canDragReorder) {
+            card.addEventListener("dragover", (e) => handleBookDragOver(e, book.id, "list"));
+            card.addEventListener("dragleave", (e) => handleBookDragLeave(e));
+            card.addEventListener("drop", (e) => handleBookDrop(e, book.id, "list"));
+            card.addEventListener("dragend", handleBookDragEnd);
+          }
+
+          // 左側獨立垂直排序軌道（僅在管理員模式解鎖時出現在卡片最左邊）
+          const leftReorderRailHtml = isAdminUnlocked ? `
+            <div
+              ${canDragReorder ? `draggable="true" ondragstart="handleBookDragStart(event, '${book.id}', 'list')"` : ""}
+              class="admin-drag-rail w-9 sm:w-10 shrink-0 border-r border-parchment-border flex flex-col items-center justify-between py-2.5 px-1 select-none ${canDragReorder ? "cursor-grab active:cursor-grabbing" : ""}"
+              title="${canDragReorder ? "按住此軌道可上下拖曳調換位置，或點擊 ↑ / ↓ 移動" : "篩選狀態下請使用 ↑ / ↓ 或點擊序號調整順序"}"
+            >
+              <button
+                type="button"
+                onclick="moveActiveBook('${book.id}', -1)"
+                ${index === 0 ? "disabled" : ""}
+                class="w-7 h-7 rounded-lg bg-parchment-card hover:bg-ink-900 text-ink-700 hover:text-parchment-card border border-parchment-border shadow-2xs flex items-center justify-center transition disabled:opacity-30 disabled:pointer-events-none"
+                title="上移一位（與上一本調換）"
+              >
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M5 15l7-7 7 7"></path>
+                </svg>
+              </button>
+
+              <div class="my-1 flex flex-col items-center gap-0.5 text-ink-400 group-hover:text-editorial-primary transition">
+                <span class="text-[11px] leading-none tracking-tighter font-bold">⋮⋮</span>
+                <button
+                  type="button"
+                  onclick="promptMoveBookToPosition('${book.id}')"
+                  class="text-[10px] font-bold px-1 py-0.5 rounded hover:bg-[#E5EEF5] text-editorial-primary tabular-nums"
+                  title="點擊直接輸入目標順位（例如將第19本移至第18位）"
+                >#${String(index + 1).padStart(2, "0")}</button>
+              </div>
+
+              <button
+                type="button"
+                onclick="moveActiveBook('${book.id}', 1)"
+                ${index === allBooks.length - 1 ? "disabled" : ""}
+                class="w-7 h-7 rounded-lg bg-parchment-card hover:bg-ink-900 text-ink-700 hover:text-parchment-card border border-parchment-border shadow-2xs flex items-center justify-center transition disabled:opacity-30 disabled:pointer-events-none"
+                title="下移一位（與下一本調換）"
+              >
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"></path>
+                </svg>
+              </button>
+            </div>
+          ` : "";
 
           card.innerHTML = `
-            <div class="p-4 sm:p-6">
-              <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
-                
-                <!-- 左側：勾選框 + 立體書封縮圖 + 雜誌風書籍主資訊 -->
-                <div class="flex items-start gap-3.5 sm:gap-4 flex-1 min-w-0">
-                  <div class="pt-1.5 shrink-0">
-                    <input
-                      type="checkbox"
-                      id="chk_${book.id}"
-                      ${st.selected ? "checked" : ""}
-                      onchange="toggleBookSelect('${book.id}')"
-                      class="w-4 h-4 rounded border-parchment-borderDark text-editorial-primary focus:ring-editorial-primary cursor-pointer"
-                      title="勾選計入預算總額"
-                    />
-                  </div>
+            <div class="flex items-stretch">
+              ${leftReorderRailHtml}
 
-                  <!-- 書籍封面圖 -->
-                  <button
-                    type="button"
-                    onclick="openBookDrawer('${book.id}', 'guide')"
-                    class="book-cover-frame w-20 h-28 sm:w-24 sm:h-34 rounded-xl shadow-cover border border-parchment-border shrink-0 bg-parchment-sub group-hover:scale-[1.02] transition-transform duration-200"
-                    title="點擊查看《${book.zhTitle}》BL 指南與攻受專屬標籤"
-                  >
-                    <img
-                      src="${coverSrc}"
-                      onerror="this.onerror=null; this.src='${fallbackSrc}';"
-                      alt="${book.zhTitle} 封面"
-                      loading="lazy"
-                      class="w-full h-full object-cover"
-                    />
-                  </button>
+              <div class="flex-1 min-w-0 p-4 sm:p-6">
+                <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
+                  
+                  <!-- 左側：勾選框 + 立體書封縮圖 + 雜誌風書籍主資訊 -->
+                  <div class="flex items-start gap-3.5 sm:gap-4 flex-1 min-w-0">
+                    <div class="pt-1.5 shrink-0">
+                      <input
+                        type="checkbox"
+                        id="chk_${book.id}"
+                        ${st.selected ? "checked" : ""}
+                        onchange="toggleBookSelect('${book.id}')"
+                        class="w-4 h-4 rounded border-parchment-borderDark text-editorial-primary focus:ring-editorial-primary cursor-pointer"
+                        title="勾選計入預算總額"
+                      />
+                    </div>
 
-                  <!-- 書籍文字資訊 -->
-                  <div class="flex-1 min-w-0 space-y-2">
-                    <div class="flex flex-wrap items-baseline justify-between gap-2">
-                      <div class="flex flex-wrap items-baseline gap-2">
-                        <span class="font-serif text-xs font-bold tracking-widest ${isOwned ? "text-editorial-sage" : "text-editorial-primary"}">
-                          ${String(index + 1).padStart(2, "0")}
-                        </span>
-                        <button
-                          type="button"
-                          onclick="openBookDrawer('${book.id}', 'guide')"
-                          class="text-left font-serif text-lg sm:text-xl font-bold text-ink-900 group-hover:text-editorial-primary transition leading-snug"
-                        >
-                          ${book.zhTitle}
-                        </button>
-                        ${isOwned ? `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-editorial-sage text-parchment-card shadow-2xs">✓ 全套已購入</span>` : ""}
-                        ${isPartial ? `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-950 border border-amber-300 tabular-nums">已收 ${ownedVols} / ${totalVols} 冊（待補 ${remainVols} 冊）</span>` : ""}
-                        ${book.isCustom ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100/70 text-amber-900 border border-amber-200">已匯入新書</span>` : ""}
-                      </div>
+                    <!-- 書籍封面圖 -->
+                    <button
+                      type="button"
+                      onclick="openBookDrawer('${book.id}', 'guide')"
+                      class="book-cover-frame w-20 h-28 sm:w-24 sm:h-34 rounded-xl shadow-cover border border-parchment-border shrink-0 bg-parchment-sub group-hover:scale-[1.02] transition-transform duration-200"
+                      title="點擊查看《${book.zhTitle}》BL 指南與攻受專屬標籤"
+                    >
+                      <img
+                        src="${coverSrc}"
+                        onerror="this.onerror=null; this.src='${fallbackSrc}';"
+                        alt="${book.zhTitle} 封面"
+                        loading="lazy"
+                        class="w-full h-full object-cover"
+                      />
+                    </button>
 
-                      <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-                        <!-- 三段式購入狀態切換器 -->
-                        <div class="inline-flex items-center bg-parchment-sub p-0.5 rounded-full border border-parchment-border" role="group" aria-label="購入狀態切換">
+                    <!-- 書籍文字資訊 -->
+                    <div class="flex-1 min-w-0 space-y-2">
+                      <!-- 第一排：純淨書名與收藏狀態徽章（不塞管理按鈕，保持寬敞美觀） -->
+                      <div class="flex flex-wrap items-baseline justify-between gap-2">
+                        <div class="flex flex-wrap items-baseline gap-2">
+                          <span class="font-serif text-xs font-bold tracking-widest ${isOwned ? "text-editorial-sage" : "text-editorial-primary"}">
+                            ${String(index + 1).padStart(2, "0")}
+                          </span>
+                          <button
+                            type="button"
+                            onclick="openBookDrawer('${book.id}', 'guide')"
+                            class="text-left font-serif text-lg sm:text-xl font-bold text-ink-900 group-hover:text-editorial-primary transition leading-snug"
+                          >
+                            ${book.zhTitle}
+                          </button>
+                          ${isOwned ? `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-editorial-sage text-parchment-card shadow-2xs">✓ 全套已購入</span>` : ""}
+                          ${isPartial ? `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-950 border border-amber-300 tabular-nums">已收 ${ownedVols} / ${totalVols} 冊（待補 ${remainVols} 冊）</span>` : ""}
+                          ${book.isCustom ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100/70 text-amber-900 border border-amber-200">已匯入新書</span>` : ""}
+                        </div>
+
+                        <!-- 右側只保留「購入狀態三段切換」 -->
+                        <div class="inline-flex items-center bg-parchment-sub p-0.5 rounded-full border border-parchment-border shrink-0" role="group" aria-label="購入狀態切換">
                           <button
                             type="button"
                             onclick="setBookPurchaseStatus('${book.id}', 'unbought')"
@@ -2383,179 +2489,184 @@
                             class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold transition ${pStatus === "owned" ? "bg-editorial-sage text-parchment-card shadow-2xs" : "text-ink-500 hover:text-editorial-sage"}"
                           >全套已購</button>
                         </div>
+                      </div>
 
-                        <button type="button" onclick="archiveBook('${book.id}')" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-parchment-sub hover:bg-editorial-accent text-ink-600 hover:text-white border border-parchment-border text-[11px] font-semibold transition" title="封存此書（移至右上角「封存庫」，不計入預算且隨時可還原）">
-                          <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"></path></svg>
-                          <span>封存</span>
-                        </button>
-                        ${isAdminUnlocked ? `
-                          <div class="inline-flex items-center bg-parchment-sub rounded-full border border-parchment-border overflow-hidden" title="調整書籍順序">
-                            <button type="button" onclick="moveActiveBook('${book.id}', -1)" ${index === 0 ? "disabled" : ""} class="px-2 py-0.5 text-[11px] font-bold text-ink-700 hover:bg-ink-900 hover:text-parchment-card transition disabled:opacity-30 disabled:pointer-events-none" title="上移一位（與上一本調換位置）">↑</button>
-                            <button type="button" onclick="promptMoveBookToPosition('${book.id}')" class="px-1.5 py-0.5 text-[10px] font-bold text-editorial-primary hover:bg-[#E5EEF5] border-x border-parchment-border/70 transition tabular-nums" title="點擊輸入目標編號（例如將第19本移至第18位）">#${index + 1}</button>
-                            <button type="button" onclick="moveActiveBook('${book.id}', 1)" ${index === allBooks.length - 1 ? "disabled" : ""} class="px-2 py-0.5 text-[11px] font-bold text-ink-700 hover:bg-ink-900 hover:text-parchment-card transition disabled:opacity-30 disabled:pointer-events-none" title="下移一位（與下一本調換位置）">↓</button>
+                      ${isPartial ? `
+                        <div class="inline-flex flex-wrap items-center gap-2 bg-[#F3E8D2]/85 border border-[#DEC9A2] rounded-xl px-3 py-1.5 text-xs text-[#6E4917]">
+                          <span class="font-bold">已收冊數設定：</span>
+                          <div class="inline-flex items-center gap-1.5">
+                            <button type="button" onclick="adjustOwnedVolumes('${book.id}', -1)" class="w-5 h-5 rounded-md bg-parchment-card hover:bg-amber-100 border border-[#D4BA8A] font-bold flex items-center justify-center">-</button>
+                            <input
+                              type="number"
+                              min="0"
+                              max="${totalVols}"
+                              value="${ownedVols}"
+                              onchange="setOwnedVolumes('${book.id}', this.value)"
+                              class="w-12 bg-parchment-card text-center font-bold text-ink-900 py-0.5 rounded-md border border-[#D4BA8A] tabular-nums focus:outline-none focus:border-editorial-accent"
+                            />
+                            <button type="button" onclick="adjustOwnedVolumes('${book.id}', 1)" class="w-5 h-5 rounded-md bg-parchment-card hover:bg-amber-100 border border-[#D4BA8A] font-bold flex items-center justify-center">+</button>
                           </div>
-                          <button type="button" onclick="openEditTitleModal('${book.id}')" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#E5EEF5] hover:bg-editorial-primary text-editorial-primary hover:text-white border border-[#B9CEDE] text-[11px] font-semibold transition" title="編輯此書的中文／韓文書名"><span>編輯書名</span></button>
-                          <button type="button" onclick="requestDeleteBook('${book.id}')" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 hover:bg-editorial-rose text-editorial-rose hover:text-white border border-rose-200 text-[11px] font-semibold transition" title="從書單中刪除此書籍（需二次確認）"><span>刪除書籍</span></button>
-                        ` : ""}
+                          <span class="font-semibold tabular-nums">/ 共 ${totalVols} 冊（還差 <strong>${remainVols}</strong> 冊，右側原價可填待補冊數金額）</span>
+                        </div>
+                      ` : ""}
+
+                      <div class="text-xs sm:text-[13px] font-medium text-ink-500">
+                        ${book.krTitle}
+                      </div>
+
+                      <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-ink-500">
+                        <span class="text-ink-700 font-medium">${book.author}</span>
+                        <span class="text-parchment-borderDark">•</span>
+                        <span>${book.publisher}</span>
+                        <span class="text-parchment-borderDark">•</span>
+                        <span>${book.volumesText}</span>
+                        ${book.rating ? `<span class="text-parchment-borderDark">•</span><span class="text-editorial-accent font-semibold">${book.rating}</span>` : ""}
+                      </div>
+
+                      <!-- 書籍標籤區 -->
+                      <div class="pt-1 flex flex-wrap items-center gap-1.5">
+                        ${tagsHtml}
+                        ${toggleTagBtnHtml}
+                      </div>
+
+                      <!-- 個人筆記欄 + 閱讀抽屜觸發按鈕 -->
+                      <div class="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                        <div class="flex items-center gap-2 flex-1 max-w-md">
+                          <span class="text-[11px] font-semibold text-ink-400 shrink-0">筆記</span>
+                          <input
+                            type="text"
+                            data-note-book-id="${book.id}"
+                            value="${(st.note || "").replace(/"/g, "&quot;")}"
+                            oninput="updateBookNote('${book.id}', this.value)"
+                            placeholder="寫下購書備忘（如：已有第1卷、必收首選）..."
+                            class="w-full text-xs bg-parchment-sub hover:bg-parchment-header/70 focus:bg-parchment-card border border-parchment-border/60 focus:border-editorial-primary rounded-lg px-2.5 py-1.5 text-ink-700 focus:outline-none transition placeholder:text-ink-400"
+                          />
+                        </div>
+
+                        <div class="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onclick="openBookDrawer('${book.id}', 'guide')"
+                            class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-parchment-sub hover:bg-editorial-primary text-ink-900 hover:text-parchment-card border border-parchment-border text-xs font-semibold transition"
+                          >
+                            <span>攻受設定與簡介</span>
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+                            </svg>
+                          </button>
+
+                          <a
+                            href="${book.url}"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="p-1.5 rounded-full text-ink-500 hover:text-editorial-primary hover:bg-parchment-sub border border-transparent hover:border-parchment-border transition"
+                            title="前往 Ridibooks 商品頁"
+                          >
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path>
+                            </svg>
+                          </a>
+                        </div>
+                      </div>
+
+                      <!-- 管理員專屬操作列（獨立置於卡片底部，視覺清爽不擁擠） -->
+                      ${isAdminUnlocked ? `
+                        <div class="pt-2.5 mt-1 border-t border-dashed border-parchment-border flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <span class="text-ink-400 font-medium">管理操作（左側握把可拖曳排序）</span>
+                          <div class="inline-flex items-center gap-1.5">
+                            <button type="button" onclick="archiveBook('${book.id}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-parchment-sub hover:bg-editorial-accent text-ink-700 hover:text-white border border-parchment-border font-semibold transition" title="封存此書（移至右上角「封存庫」，不計入預算且隨時可還原）">
+                              <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"></path></svg>
+                              <span>封存書籍</span>
+                            </button>
+                            <button type="button" onclick="openEditTitleModal('${book.id}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#E5EEF5] hover:bg-editorial-primary text-editorial-primary hover:text-white border border-[#B9CEDE] font-semibold transition" title="編輯此書的中文／韓文書名">
+                              <span>編輯書名</span>
+                            </button>
+                            <button type="button" onclick="requestDeleteBook('${book.id}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-editorial-rose text-editorial-rose hover:text-white border border-rose-200 font-semibold transition" title="從書單中刪除此書籍（需二次確認）">
+                              <span>刪除書籍</span>
+                            </button>
+                          </div>
+                        </div>
+                      ` : ""}
+                    </div>
+                  </div>
+
+                  <!-- 右側：價格與折扣試算模組 -->
+                  <div class="bg-parchment-sub rounded-xl p-3.5 border border-parchment-border lg:w-[320px] shrink-0 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2 text-xs">
+                      <label for="orig_${book.id}" class="text-ink-500 font-medium flex items-center gap-1">
+                        ${isOwned ? "已購參考原價" : isPartial ? `待補 ${remainVols} 冊原價` : "全套原價"}
+                        ${
+                          st.originalPrice !== book.defaultOriginalPrice
+                            ? `<button onclick="resetBookOriginalPrice('${book.id}')" class="text-[11px] text-editorial-primary hover:underline" title="還原為預設原價 ${book.defaultOriginalPrice.toLocaleString()}₩">(還原)</button>`
+                            : ""
+                        }
+                      </label>
+                      <div class="relative flex items-center">
+                        <input
+                          id="orig_${book.id}"
+                          type="number"
+                          min="0"
+                          step="100"
+                          value="${st.originalPrice}"
+                          onchange="onOriginalPriceChange('${book.id}', this.value)"
+                          class="w-28 bg-parchment-card text-ink-700 font-semibold px-2.5 py-1 rounded-lg border border-parchment-border focus:outline-none focus:border-editorial-primary tabular-nums text-right pr-6"
+                        />
+                        <span class="absolute right-2 text-ink-400">₩</span>
                       </div>
                     </div>
 
-                    ${isPartial ? `
-                      <div class="inline-flex flex-wrap items-center gap-2 bg-[#F3E8D2]/85 border border-[#DEC9A2] rounded-xl px-3 py-1.5 text-xs text-[#6E4917]">
-                        <span class="font-bold">已收冊數設定：</span>
-                        <div class="inline-flex items-center gap-1.5">
-                          <button type="button" onclick="adjustOwnedVolumes('${book.id}', -1)" class="w-5 h-5 rounded-md bg-parchment-card hover:bg-amber-100 border border-[#D4BA8A] font-bold flex items-center justify-center">-</button>
+                    <div class="grid grid-cols-2 gap-2">
+                      <div>
+                        <label for="pct_${book.id}" class="block text-[11px] font-medium text-ink-500 mb-1">
+                          大促折扣 (% OFF)
+                        </label>
+                        <div class="relative flex items-center">
                           <input
+                            id="pct_${book.id}"
                             type="number"
                             min="0"
-                            max="${totalVols}"
-                            value="${ownedVols}"
-                            onchange="setOwnedVolumes('${book.id}', this.value)"
-                            class="w-12 bg-parchment-card text-center font-bold text-ink-900 py-0.5 rounded-md border border-[#D4BA8A] tabular-nums focus:outline-none focus:border-editorial-accent"
+                            max="100"
+                            step="1"
+                            value="${st.discountPercent}"
+                            oninput="onDiscountPercentChange('${book.id}', this.value)"
+                            class="w-full bg-parchment-card text-editorial-rose font-bold text-sm px-2.5 py-1.5 rounded-lg border border-parchment-border focus:outline-none focus:border-editorial-rose tabular-nums text-right pr-7"
                           />
-                          <button type="button" onclick="adjustOwnedVolumes('${book.id}', 1)" class="w-5 h-5 rounded-md bg-parchment-card hover:bg-amber-100 border border-[#D4BA8A] font-bold flex items-center justify-center">+</button>
+                          <span class="absolute right-2.5 text-xs font-semibold text-ink-400">%</span>
                         </div>
-                        <span class="font-semibold tabular-nums">/ 共 ${totalVols} 冊（還差 <strong>${remainVols}</strong> 冊，右側原價可填待補冊數金額）</span>
-                      </div>
-                    ` : ""}
-
-                    <div class="text-xs sm:text-[13px] font-medium text-ink-500">
-                      ${book.krTitle}
-                    </div>
-
-                    <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-ink-500">
-                      <span class="text-ink-700 font-medium">${book.author}</span>
-                      <span class="text-parchment-borderDark">•</span>
-                      <span>${book.publisher}</span>
-                      <span class="text-parchment-borderDark">•</span>
-                      <span>${book.volumesText}</span>
-                      ${book.rating ? `<span class="text-parchment-borderDark">•</span><span class="text-editorial-accent font-semibold">${book.rating}</span>` : ""}
-                    </div>
-
-                    <!-- 書籍標籤區 -->
-                    <div class="pt-1 flex flex-wrap items-center gap-1.5">
-                      ${tagsHtml}
-                      ${toggleTagBtnHtml}
-                    </div>
-
-                    <!-- 個人筆記欄 + 閱讀抽屜觸發按鈕 -->
-                    <div class="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                      <div class="flex items-center gap-2 flex-1 max-w-md">
-                        <span class="text-[11px] font-semibold text-ink-400 shrink-0">筆記</span>
-                        <input
-                          type="text"
-                          data-note-book-id="${book.id}"
-                          value="${(st.note || "").replace(/"/g, "&quot;")}"
-                          oninput="updateBookNote('${book.id}', this.value)"
-                          placeholder="寫下購書備忘（如：已有第1卷、必收首選）..."
-                          class="w-full text-xs bg-parchment-sub hover:bg-parchment-header/70 focus:bg-parchment-card border border-parchment-border/60 focus:border-editorial-primary rounded-lg px-2.5 py-1.5 text-ink-700 focus:outline-none transition placeholder:text-ink-400"
-                        />
                       </div>
 
-                      <div class="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onclick="openBookDrawer('${book.id}', 'guide')"
-                          class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-parchment-sub hover:bg-editorial-primary text-ink-900 hover:text-parchment-card border border-parchment-border text-xs font-semibold transition"
-                        >
-                          <span>攻受設定與簡介</span>
-                          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
-                          </svg>
-                        </button>
-
-                        <a
-                          href="${book.url}"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          class="p-1.5 rounded-full text-ink-500 hover:text-editorial-primary hover:bg-parchment-sub border border-transparent hover:border-parchment-border transition"
-                          title="前往 Ridibooks 商品頁"
-                        >
-                          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path>
-                          </svg>
-                        </a>
+                      <div>
+                        <label for="final_${book.id}" class="block text-[11px] font-medium text-editorial-primary mb-1">
+                          折後實付 (可自填)
+                        </label>
+                        <div class="relative flex items-center">
+                          <input
+                            id="final_${book.id}"
+                            type="number"
+                            min="0"
+                            step="10"
+                            value="${st.discountedPrice}"
+                            oninput="onDiscountedPriceChange('${book.id}', this.value)"
+                            class="w-full bg-parchment-card text-editorial-primary font-bold text-sm px-2.5 py-1.5 rounded-lg border border-[#B9CEDE] focus:outline-none focus:border-editorial-primary tabular-nums text-right pr-6"
+                          />
+                          <span class="absolute right-2 text-xs font-semibold text-ink-400">₩</span>
+                        </div>
                       </div>
+                    </div>
+
+                    <div class="pt-2 border-t border-parchment-border flex items-center justify-between text-xs">
+                      <span class="text-ink-500">
+                        約 <strong id="twd_${book.id}" class="font-serif text-ink-900 font-bold text-sm tabular-nums">${formatTwd(st.discountedPrice)}</strong>
+                      </span>
+                      <span id="saved_${book.id}" class="${
+                        isDiscounted ? "text-editorial-sage font-semibold" : "text-ink-400"
+                      } tabular-nums">
+                        ${isDiscounted ? `省 ${savedBookKrw.toLocaleString()} ₩` : "原價計算"}
+                      </span>
                     </div>
                   </div>
+
                 </div>
-
-                <!-- 右側：價格與折扣試算模組 -->
-                <div class="bg-parchment-sub rounded-xl p-3.5 border border-parchment-border lg:w-[320px] shrink-0 space-y-2.5">
-                  <div class="flex items-center justify-between gap-2 text-xs">
-                    <label for="orig_${book.id}" class="text-ink-500 font-medium flex items-center gap-1">
-                      ${isOwned ? "已購參考原價" : isPartial ? `待補 ${remainVols} 冊原價` : "全套原價"}
-                      ${
-                        st.originalPrice !== book.defaultOriginalPrice
-                          ? `<button onclick="resetBookOriginalPrice('${book.id}')" class="text-[11px] text-editorial-primary hover:underline" title="還原為預設原價 ${book.defaultOriginalPrice.toLocaleString()}₩">(還原)</button>`
-                          : ""
-                      }
-                    </label>
-                    <div class="relative flex items-center">
-                      <input
-                        id="orig_${book.id}"
-                        type="number"
-                        min="0"
-                        step="100"
-                        value="${st.originalPrice}"
-                        onchange="onOriginalPriceChange('${book.id}', this.value)"
-                        class="w-28 bg-parchment-card text-ink-700 font-semibold px-2.5 py-1 rounded-lg border border-parchment-border focus:outline-none focus:border-editorial-primary tabular-nums text-right pr-6"
-                      />
-                      <span class="absolute right-2 text-ink-400">₩</span>
-                    </div>
-                  </div>
-
-                  <div class="grid grid-cols-2 gap-2">
-                    <div>
-                      <label for="pct_${book.id}" class="block text-[11px] font-medium text-ink-500 mb-1">
-                        大促折扣 (% OFF)
-                      </label>
-                      <div class="relative flex items-center">
-                        <input
-                          id="pct_${book.id}"
-                          type="number"
-                          min="0"
-                          max="100"
-                          step="1"
-                          value="${st.discountPercent}"
-                          oninput="onDiscountPercentChange('${book.id}', this.value)"
-                          class="w-full bg-parchment-card text-editorial-rose font-bold text-sm px-2.5 py-1.5 rounded-lg border border-parchment-border focus:outline-none focus:border-editorial-rose tabular-nums text-right pr-7"
-                        />
-                        <span class="absolute right-2.5 text-xs font-semibold text-ink-400">%</span>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label for="final_${book.id}" class="block text-[11px] font-medium text-editorial-primary mb-1">
-                        折後實付 (可自填)
-                      </label>
-                      <div class="relative flex items-center">
-                        <input
-                          id="final_${book.id}"
-                          type="number"
-                          min="0"
-                          step="10"
-                          value="${st.discountedPrice}"
-                          oninput="onDiscountedPriceChange('${book.id}', this.value)"
-                          class="w-full bg-parchment-card text-editorial-primary font-bold text-sm px-2.5 py-1.5 rounded-lg border border-[#B9CEDE] focus:outline-none focus:border-editorial-primary tabular-nums text-right pr-6"
-                        />
-                        <span class="absolute right-2 text-xs font-semibold text-ink-400">₩</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div class="pt-2 border-t border-parchment-border flex items-center justify-between text-xs">
-                    <span class="text-ink-500">
-                      約 <strong id="twd_${book.id}" class="font-serif text-ink-900 font-bold text-sm tabular-nums">${formatTwd(st.discountedPrice)}</strong>
-                    </span>
-                    <span id="saved_${book.id}" class="${
-                      isDiscounted ? "text-editorial-sage font-semibold" : "text-ink-400"
-                    } tabular-nums">
-                      ${isDiscounted ? `省 ${savedBookKrw.toLocaleString()} ₩` : "原價計算"}
-                    </span>
-                  </div>
-                </div>
-
               </div>
             </div>
           `;
@@ -2979,6 +3090,109 @@
       populateQuickJumpSelect();
       renderBooks();
       showToast(`已將《${movedBook.zhTitle}》調整為第 ${targetPos} 位`);
+    }
+
+
+    let draggedBookId = null;
+
+    function clearAllDragIndicators() {
+      document.querySelectorAll(".book-card-dragging, .book-drop-before, .book-drop-after, .grid-drop-before, .grid-drop-after").forEach(el => {
+        el.classList.remove("book-card-dragging", "book-drop-before", "book-drop-after", "grid-drop-before", "grid-drop-after");
+      });
+    }
+
+    function handleBookDragStart(e, bookId, mode) {
+      if (!isAdminUnlocked) {
+        e.preventDefault();
+        return;
+      }
+      draggedBookId = bookId;
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", bookId);
+      }
+      const cardEl = document.getElementById(`book_item_${bookId}`);
+      if (cardEl) {
+        // 如果是在條列式從左側握把拖曳，設定整張卡片作為拖曳預覽圖
+        if (mode === "list" && e.dataTransfer && e.dataTransfer.setDragImage) {
+          e.dataTransfer.setDragImage(cardEl, 28, 28);
+        }
+        requestAnimationFrame(() => cardEl.classList.add("book-card-dragging"));
+      }
+    }
+
+    function handleBookDragOver(e, targetBookId, mode) {
+      if (!draggedBookId || draggedBookId === targetBookId) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+
+      const targetEl = document.getElementById(`book_item_${targetBookId}`);
+      if (!targetEl) return;
+
+      document.querySelectorAll(".book-drop-before, .book-drop-after, .grid-drop-before, .grid-drop-after").forEach(el => {
+        if (el !== targetEl) {
+          el.classList.remove("book-drop-before", "book-drop-after", "grid-drop-before", "grid-drop-after");
+        }
+      });
+
+      const rect = targetEl.getBoundingClientRect();
+      if (mode === "grid") {
+        const isAfter = (e.clientX - rect.left) > rect.width / 2;
+        targetEl.classList.toggle("grid-drop-after", isAfter);
+        targetEl.classList.toggle("grid-drop-before", !isAfter);
+      } else {
+        const isAfter = (e.clientY - rect.top) > rect.height / 2;
+        targetEl.classList.toggle("book-drop-after", isAfter);
+        targetEl.classList.toggle("book-drop-before", !isAfter);
+      }
+    }
+
+    function handleBookDragLeave(e) {
+      const targetEl = e.currentTarget;
+      if (targetEl && !targetEl.contains(e.relatedTarget)) {
+        targetEl.classList.remove("book-drop-before", "book-drop-after", "grid-drop-before", "grid-drop-after");
+      }
+    }
+
+    function handleBookDrop(e, targetBookId, mode) {
+      e.preventDefault();
+      const sourceId = draggedBookId || (e.dataTransfer && e.dataTransfer.getData("text/plain"));
+      const targetEl = document.getElementById(`book_item_${targetBookId}`);
+      const isAfter = targetEl
+        ? (mode === "grid" ? targetEl.classList.contains("grid-drop-after") : targetEl.classList.contains("book-drop-after"))
+        : false;
+
+      clearAllDragIndicators();
+      draggedBookId = null;
+
+      if (!sourceId || sourceId === targetBookId || !isAdminUnlocked) return;
+
+      const activeList = getActiveBooks();
+      const fromIdx = activeList.findIndex(b => b.id === sourceId);
+      const toIdx = activeList.findIndex(b => b.id === targetBookId);
+      if (fromIdx === -1 || toIdx === -1) return;
+
+      const movedBook = activeList[fromIdx];
+      const fullOrder = syncBookOrderArray();
+      const fromFullIdx = fullOrder.indexOf(sourceId);
+      fullOrder.splice(fromFullIdx, 1);
+
+      const anchorFullIdx = fullOrder.indexOf(targetBookId);
+      const insertAt = isAfter ? anchorFullIdx + 1 : anchorFullIdx;
+      fullOrder.splice(insertAt, 0, sourceId);
+
+      appState.bookOrder = fullOrder;
+      saveState();
+      populateQuickJumpSelect();
+      renderBooks();
+
+      const newActivePos = getActiveBooks().findIndex(b => b.id === sourceId) + 1;
+      showToast(`已將《${movedBook.zhTitle}》拖移至第 ${newActivePos} 位`);
+    }
+
+    function handleBookDragEnd() {
+      clearAllDragIndicators();
+      draggedBookId = null;
     }
 
     function syncApiKeyUI() {
@@ -3614,6 +3828,7 @@
     let isArchiveDrawerOpen = false;
 
     function archiveBook(bookId) {
+      if (!isAdminUnlocked) { openAdminAuthModal(); return; }
       const book = getAllBooks().find(b => b.id === bookId);
       if (!book || !appState.books[bookId]) return;
       appState.books[bookId].archived = true;
@@ -3632,6 +3847,7 @@
     }
 
     function unarchiveBook(bookId) {
+      if (!isAdminUnlocked) { openAdminAuthModal(); return; }
       const book = getAllBooks().find(b => b.id === bookId);
       if (!book || !appState.books[bookId]) return;
       appState.books[bookId].archived = false;
@@ -3769,16 +3985,27 @@
                       永久刪除
                     </button>
                   ` : ""}
-                  <button
-                    type="button"
-                    onclick="unarchiveBook('${book.id}')"
-                    class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-editorial-primary hover:bg-editorial-primaryHover text-parchment-card text-xs font-bold transition shadow-2xs"
-                  >
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"></path>
-                    </svg>
-                    <span>恢復上架</span>
-                  </button>
+                  ${isAdminUnlocked ? `
+                    <button
+                      type="button"
+                      onclick="unarchiveBook('${book.id}')"
+                      class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-editorial-primary hover:bg-editorial-primaryHover text-parchment-card text-xs font-bold transition shadow-2xs"
+                    >
+                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"></path>
+                      </svg>
+                      <span>恢復上架</span>
+                    </button>
+                  ` : `
+                    <button
+                      type="button"
+                      onclick="openAdminAuthModal()"
+                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-parchment-sub hover:bg-amber-100 text-ink-500 hover:text-amber-900 border border-parchment-border text-[11px] font-semibold transition"
+                      title="需解鎖管理員模式才可恢復上架或封存"
+                    >
+                      <span>解鎖以恢復</span>
+                    </button>
+                  `}
                 </div>
               </div>
             </div>
@@ -3859,3 +4086,5 @@
   </script>
 </body>
 </html>
+index_6.html
+目前顯示的是「index_6.html」。
